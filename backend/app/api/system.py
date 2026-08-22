@@ -1,0 +1,79 @@
+"""System metrics, network interfaces and historical metric series."""
+import json
+import time
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy.orm import Session
+
+from app import schemas
+from app.collectors.system_collector import get_system_collector
+from app.database import get_db
+from app.models import MetricSample
+
+router = APIRouter()
+
+
+@router.get("/api/system/current", response_model=schemas.SystemSnapshot)
+def system_current() -> schemas.SystemSnapshot:
+    """Fresh on-demand collection (not persisted)."""
+    return schemas.SystemSnapshot(**get_system_collector().collect())
+
+
+@router.get("/api/system/latest", response_model=schemas.SystemSnapshot)
+def system_latest(db: Session = Depends(get_db)) -> schemas.SystemSnapshot:
+    """Most recent persisted sample; 404 before the first collection cycle."""
+    row = db.query(MetricSample).order_by(MetricSample.ts.desc()).first()
+    if row is None:
+        raise HTTPException(status_code=404, detail="No metric sample stored yet.")
+    return schemas.SystemSnapshot(
+        ts=row.ts,
+        cpu_total=row.cpu_total,
+        cpu_per_core=json.loads(row.cpu_per_core_json),
+        ram_used_mb=row.ram_used_mb,
+        ram_available_mb=row.ram_available_mb,
+        ram_percent=row.ram_percent,
+        disks=json.loads(row.disks_json),
+        disk_total_gb=row.disk_total_gb,
+        disk_free_gb=row.disk_free_gb,
+        disk_percent=row.disk_percent,
+        upload_bps=row.upload_bps,
+        download_bps=row.download_bps,
+        uptime_seconds=row.uptime_seconds,
+        process_count=0,
+    )
+
+
+@router.get("/api/network", response_model=schemas.NetworkInfo)
+def network_info() -> schemas.NetworkInfo:
+    upload_bps, download_bps, interfaces = get_system_collector().collect_network_view()
+    return schemas.NetworkInfo(ts=time.time(), interfaces=interfaces, upload_bps=upload_bps, download_bps=download_bps)
+
+
+@router.get("/api/metrics/history", response_model=schemas.MetricsHistory)
+def metrics_history(
+    minutes: int = Query(default=30, ge=1, le=60 * 24 * 30),
+    max_points: int = Query(default=300, ge=10, le=2000),
+    db: Session = Depends(get_db),
+) -> schemas.MetricsHistory:
+    """Persisted CPU/RAM/throughput series, downsampled to ``max_points``."""
+    cutoff = time.time() - minutes * 60
+    rows = (
+        db.query(MetricSample)
+        .filter(MetricSample.ts >= cutoff)
+        .order_by(MetricSample.ts.asc())
+        .all()
+    )
+    if len(rows) > max_points:
+        stride = len(rows) / max_points
+        rows = [rows[int(i * stride)] for i in range(max_points)]
+    points = [
+        schemas.MetricPoint(
+            ts=row.ts,
+            cpu_total=row.cpu_total,
+            ram_percent=row.ram_percent,
+            upload_bps=row.upload_bps,
+            download_bps=row.download_bps,
+        )
+        for row in rows
+    ]
+    return schemas.MetricsHistory(points=points, count=len(points))

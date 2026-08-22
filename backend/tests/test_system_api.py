@@ -1,0 +1,70 @@
+"""System/network/metrics API contract tests against the live machine."""
+import time
+
+
+def test_system_current_is_real(client):
+    response = client.get("/api/system/current")
+    assert response.status_code == 200
+    body = response.json()
+    assert 0.0 <= body["cpu_total"] <= 100.0
+    assert body["ram_percent"] > 0.0
+    assert body["uptime_seconds"] > 0
+    assert body["process_count"] > 0
+
+
+def test_system_latest_404_when_empty(client):
+    response = client.get("/api/system/latest")
+    if response.status_code == 404:
+        assert "No metric sample" in response.json()["detail"]
+    else:
+        assert response.status_code == 200
+
+
+def test_network_interfaces_exposed(client):
+    response = client.get("/api/network")
+    assert response.status_code == 200
+    body = response.json()
+    assert len(body["interfaces"]) >= 1
+    loopback = [iface for iface in body["interfaces"] if "loopback" in iface["name"].lower()]
+    assert loopback, "loopback pseudo-interface expected on Windows"
+    assert all("name" in iface for iface in body["interfaces"])
+
+
+def test_metrics_history_persists_and_downsamples(client):
+    from app.database import SessionLocal
+    from app.models import MetricSample
+
+    db = SessionLocal()
+    try:
+        base = time.time()
+        for i in range(25):
+            db.add(
+                MetricSample(
+                    ts=base - 1000 + i,
+                    cpu_total=float(i),
+                    cpu_per_core_json="[1.0]",
+                    ram_used_mb=1000 + i,
+                    ram_available_mb=2000.0,
+                    ram_percent=33.0 + i * 0.1,
+                    disk_total_gb=500.0,
+                    disk_free_gb=100.0,
+                    disk_percent=80.0,
+                    disks_json="[]",
+                    upload_bps=10.0 * i,
+                    download_bps=20.0 * i,
+                    uptime_seconds=3600.0,
+                )
+            )
+        db.commit()
+    finally:
+        db.close()
+
+    response = client.get("/api/metrics/history?minutes=60&max_points=10")
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["count"] == 10
+    ts_list = [point["ts"] for point in payload["points"]]
+    assert ts_list == sorted(ts_list)
+
+    full = client.get("/api/metrics/history?minutes=60&max_points=300").json()
+    assert full["count"] == 25
