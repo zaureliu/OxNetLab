@@ -80,3 +80,23 @@ def test_export_ping_includes_target_join(client):
     payload = json.loads(response.text)
     assert payload["count"] == 1
     assert payload["rows"][0]["target_address"] == "192.168.1.1"
+
+
+def test_export_csv_neutralizes_formula_injection(client):
+    """Regression: user-controlled cells must not start with formula characters."""
+    from app.models import PingResult, Target
+
+    db = SessionLocal()
+    try:
+        db.add(Target(name="=HYPERLINK(\"https://evil.test\")", address="10.9.9.9"))
+        db.commit()
+        db.add(PingResult(target_id=db.query(Target).filter(Target.address == "10.9.9.9").first().id,
+                          ts=time.time(), success=True, latency_ms=1.0))
+        db.commit()
+    finally:
+        db.close()
+
+    response = client.get("/api/export/ping?format=csv&minutes=60")
+    assert response.status_code == 200
+    assert "'=HYPERLINK" in response.text
+    assert "\n=HYPERLINK" not in response.text

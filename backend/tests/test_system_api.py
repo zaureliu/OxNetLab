@@ -20,6 +20,32 @@ def test_system_latest_404_when_empty(client):
         assert response.status_code == 200
 
 
+def test_system_latest_reports_real_process_count(client):
+    """Regression: /latest must not report a hardcoded process_count of 0."""
+    import psutil
+
+    from app.database import SessionLocal
+    from app.models import MetricSample
+
+    db = SessionLocal()
+    try:
+        db.add(
+            MetricSample(
+                ts=time.time(), cpu_total=1.0, cpu_per_core_json="[]",
+                ram_used_mb=1.0, ram_available_mb=2.0, ram_percent=33.0,
+                disk_total_gb=1.0, disk_free_gb=1.0, disk_percent=50.0,
+                disks_json="[]", upload_bps=0.0, download_bps=0.0, uptime_seconds=1.0,
+            )
+        )
+        db.commit()
+    finally:
+        db.close()
+
+    body = client.get("/api/system/latest").json()
+    assert body["process_count"] > 0
+    assert body["process_count"] == len(psutil.pids())
+
+
 def test_network_interfaces_exposed(client):
     response = client.get("/api/network")
     assert response.status_code == 200

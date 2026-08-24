@@ -40,6 +40,13 @@ def test_invalid_addresses_rejected(client):
         assert response.status_code in {422}, f"expected 422 for {bad!r}, got {response.status_code}"
 
 
+def test_option_like_addresses_rejected(client):
+    """Regression: option-like addresses would be parsed as ping.exe flags."""
+    for index, address in enumerate(("-n", "/w", "-")):
+        response = client.post("/api/targets", json={"name": f"opt-{index}", "address": address})
+        assert response.status_code == 422, f"expected 422 for {address!r}"
+
+
 def test_patch_unknown_target_returns_404(client):
     response = client.patch("/api/targets/99999", json={"enabled": True})
     assert response.status_code == 404

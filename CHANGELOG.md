@@ -2,6 +2,32 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
+## [Unreleased]
+
+### Corrigido (auditoria técnica completa)
+- Endereços de destino iniciando com `-` ou `/` eram aceitos e poderiam ser
+  interpretados como flags do `ping.exe` (injeção de argumentos); agora são
+  rejeitados no collector e na API de targets, com testes de regressão.
+- `GET /api/system/latest` retornava `process_count` fixo em 0; agora reporta a
+  contagem real de processos (campo não persistido por amostra), com teste.
+- Export CSV permitia formula injection: células iniciadas por `=`, `+`, `-`,
+  `@` ou tab recebem prefixo de neutralização, com teste.
+- Frontend: polling (`usePolling` e Dashboard) podia sobrepor requisições quando
+  uma resposta demorava mais que o intervalo; guard in-flight adicionado.
+
+### Alterado
+- Porta padrão dos arquivos versionados mantida em **8000** (consistente com
+  `config.py`, `vite.config.ts`, `run_backend.bat` e README); overrides locais
+  continuam no `backend\.env` (gitignored).
+
+### Adicionado (preparação para GitHub)
+- `docs/ARCHITECTURE.md`, `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`.
+- `.github/`: workflow de CI (backend Windows + frontend Linux), dependabot,
+  templates de issue e de pull request.
+- `.gitignore` ampliado (`.env.*`, `logs/`, caches Ruff/Vite, SQLite variants).
+- Documentação de auditoria: `AUDIT_BASELINE.md`, `STRUCTURE_AUDIT.md`,
+  `FULL_AUDIT_REPORT.md`, `GITHUB_RELEASE_PLAN.md`.
+
 ## [1.0.0] — 2026-08-22
 
 ### Adicionado (backend)

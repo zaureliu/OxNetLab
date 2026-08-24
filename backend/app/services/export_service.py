@@ -133,6 +133,19 @@ def fetch_rows(db: Session, dataset: str, minutes: int, limit: int) -> tuple[lis
     return headers, records
 
 
+def _csv_safe(value: object) -> object:
+    """Neutralize CSV formula injection for spreadsheet applications.
+
+    Cells whose first character could be interpreted as a formula by Excel /
+    LibreOffice (``=``, ``+``, ``-``, ``@``, tab) are prefixed with a single
+    quote. Numeric columns are never affected because they are rendered from
+    floats/ints, and JSON exports are left untouched.
+    """
+    if isinstance(value, str) and value[:1] in {"=", "+", "-", "@", "\t"}:
+        return f"'{value}"
+    return value
+
+
 def build_export(db: Session, dataset: str, output_format: str, minutes: int, limit: int) -> ExportPayload:
     """Render ``dataset`` as CSV or JSON using only persisted measurements."""
     if dataset not in DATASETS:
@@ -150,7 +163,7 @@ def build_export(db: Session, dataset: str, output_format: str, minutes: int, li
         writer = csv.DictWriter(buffer, fieldnames=headers, extrasaction="ignore")
         writer.writeheader()
         for record in records:
-            writer.writerow({header: record.get(header, "") for header in headers})
+            writer.writerow({header: _csv_safe(record.get(header, "")) for header in headers})
         content = buffer.getvalue()
         media_type = "text/csv; charset=utf-8"
 

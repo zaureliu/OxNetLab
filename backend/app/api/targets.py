@@ -16,7 +16,8 @@ def _validate_address(address: str) -> str:
     address = address.strip()
     if not address:
         raise HTTPException(status_code=422, detail="Address must not be empty.")
-    if len(address) > 253 or any(ch in _ADDRESS_FORBIDDEN for ch in address):
+    # Option-like addresses ("-n", "/w") would be parsed as ping.exe flags.
+    if len(address) > 253 or address[0] in "-/" or any(ch in _ADDRESS_FORBIDDEN for ch in address):
         raise HTTPException(status_code=422, detail=f"Invalid target address: {address!r}")
     return address
 

@@ -1,6 +1,10 @@
 # PROJECT_STATUS — OxNetLab v1.0.0
 
-Atualizado em: 2026-08-22 · Ambiente: Windows 11, Python 3.11.9, Node v24.19.0, npm 11.17.0
+Atualizado em: 2026-08-24 (após auditoria técnica completa) · Ambiente: Windows, Python 3.11.9, Node v24.19.0, npm 11.17.0
+
+## Estado atual
+
+O projeto está **pronto para publicação no GitHub** (READY FOR GITHUB), pendendo apenas decisões do proprietário: licença e visibilidade do repositório. Nenhum push/remote/tag foi criado.
 
 ## O que foi implementado
 
@@ -15,48 +19,39 @@ Atualizado em: 2026-08-22 · Ambiente: Windows 11, Python 3.11.9, Node v24.19.0,
 | SQLite/SQLAlchemy | ✅ completo | 8 tabelas criadas automaticamente, retenção configurável com sweep periódico |
 | WebSocket | ✅ completo | broadcast de metrics/targets/dns/http/alerts; reconexão exponencial no frontend |
 | Frontend React+TS+Vite | ✅ completo | 9 páginas funcionais, gráficos SVG próprios, tema escuro responsivo |
-| Exportação CSV/JSON | ✅ completo | 5 datasets a partir dos dados reais do banco |
-| Testes backend | ✅ 61 passed / 0 failed | pytest, incluindo ciclo real do monitor e alert engine |
+| Exportação CSV/JSON | ✅ completo | 5 datasets reais + mitigação de formula injection |
+| Testes backend | ✅ 65 passed / 0 failed | inclui 4 regressões da auditoria |
 | Testes frontend | ✅ 17 passed / 0 failed | vitest + testing-library |
 | Build frontend | ✅ passou | `tsc --noEmit && vite build` com strict mode |
-| Smoke test E2E | ✅ 15/15 PASS | sobe app real, dispara alerta real, valida WS e proxy |
+| Smoke test E2E (ambiente limpo) | ✅ 15/15 PASS | backend real + WS real + proxy real |
+| Port conflict handling | ✅ validado | porta ocupada respeitada; configuração alternativa funcional; banco criado no primeiro run |
 | Scripts Windows | ✅ completos | setup/run_backend/run_frontend/run_dev/run_tests com pausa em erro |
-| Documentação | ✅ completa | README, CHANGELOG, PROJECT_STATUS, TEST_REPORT |
+| Documentação | ✅ GitHub-ready | README novo, ARCHITECTURE, CONTRIBUTING, SECURITY, CODE_OF_CONDUCT, CHANGELOG, relatórios |
+| CI / templates GitHub | ✅ preparados | `.github/workflows/ci.yml` (backend Windows + frontend Linux), dependabot, issue/PR templates |
 
-## O que foi executado de fato (evidências)
+## Auditoria 2026-08-24 — correções aplicadas
 
-Comandos executados no ambiente durante o desenvolvimento:
+Detalhes completos em [FULL_AUDIT_REPORT.md](FULL_AUDIT_REPORT.md):
 
-```
-python -m venv .venv
-.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
-python -m compileall backend\app backend\tests        → OK
-python -m pytest backend\tests -v                      → 61 passed
-cd frontend && npm install                             → 347 packages
-cd frontend && npm run build                           → ✓ built in ~0.9s
-cd frontend && npm run test                            → 17 passed
-cd frontend && npm run lint                            → 0 erros
-python scripts\smoke_test.py                           → SMOKE TEST: PASS (15 checks)
-```
+1. **Consistência de porta padrão** — arquivos versionados normalizados em 8000; overrides locais permanecem no `backend\.env` (gitignored).
+2. **Argument injection no ping** — endereços iniciando com `-`/`/` são rejeitados (collector + API) com testes.
+3. **`process_count=0` fixo em `/api/system/latest`** — agora reporta contagem real, com teste.
+4. **CSV formula injection no export** — células iniciadas por `=`,`+`,`-`,`@`,tab neutralizadas, com teste.
+5. **Race conditions de polling no frontend** — guard in-flight em `usePolling` e Dashboard.
+6. **`.gitignore` ampliado** — `.env.*`, `logs/`, caches Ruff/Vite, variantes SQLite.
 
-## Problemas encontrados → causa raiz → correção
-
-Durante o desenvolvimento os primeiros runs de teste falharam; todas as falhas foram diagnosticadas e corrigidas (detalhes completos em TEST_REPORT.md):
-
-1. **17 falhas iniciais no pytest** — causas múltiplas (schema ausente nos testes diretos de engine, campo faltante em snapshot parcial, limites errados em Query `minutes` (`le=24*30`=720 < default 1440), httpx 0.28 sem `SSLError`, serialização `ips` do ORM, timestamps antigos em seeds de teste). Todas corrigidas; suíte ficou verde.
-2. **Health "degraded" no primeiro smoke** — corrida entre resposta HTTP e conclusão do primeiro ciclo do coletor. Correção: smoke aguarda `collector_running=true`.
-3. **Proxy frontend→backend quebrado na máquina alvo** — portas 8000 e 8001 ocupadas por outros aplicativos do usuário (NYRA/VTube Studio). Correção: smoke move-se para porta livre ≥8010 e injeta `OXNET_PORT` no vite para o proxy acompanhar; nenhum processo alheio foi morto.
-4. **ESLint: regra inexistente** referenciada em eslint-disable-comments. Correção: comentários removidos.
-5. **Erros de TypeScript estrito** (tipagem genérica de `toSeries`, prop `sub` do Card, import não usado). Corrigidos.
-
-## Resultado final dos testes
+## Resultado final dos testes (pós-auditoria)
 
 ```
-BACKEND TESTS   : 61 passed / 0 failed
+BACKEND TESTS   : 65 passed / 0 failed
 FRONTEND TESTS  : 17 passed / 0 failed
 FRONTEND BUILD  : PASS
-FRONTEND LINT   : PASS (0 errors)
-SMOKE TEST      : PASS (15/15 checks, incluindo ALERT ENGINE FIRED e WEBSOCKET)
+FRONTEND LINT   : PASS
+COMPILEALL      : PASS
+SMOKE TEST      : PASS (15/15, ambiente limpo)
+CLEAN INSTALL   : PASS
+PORT CONFLICT   : PASS (3/3)
+SECRET SCAN     : PASS · PERSONAL PATH SCAN: PASS · HISTORY SCAN: PASS
 ```
 
 ## Limitações restantes (honestas)
@@ -65,9 +60,10 @@ SMOKE TEST      : PASS (15/15 checks, incluindo ALERT ENGINE FIRED e WEBSOCKET)
 - DNS não consulta servidor específico — usa sempre o resolver do sistema.
 - Sem autenticação/TLS: escopo deliberadamente local (127.0.0.1).
 - Jitter é aproximação simplificada da RFC 3550.
-- O frontend em produção (build) espera ser servido com proxy `/api` compatível (vite preview já configura); não há modo file://.
-- A detecção do gateway usa parsing de campos numéricos do `route print`; se falhar, apenas os alvos não-gateway são semeados (comportamento degradado seguro).
+- O frontend em produção espera proxy `/api`+`/ws` compatível (vite preview já configura); não há modo file://.
+- Detecção do gateway via parsing numérico de `route print`; falha degrada com segurança (sem seed do gateway).
+- Screenshots do README ainda não capturados (`docs/screenshots/` aguarda captura manual).
 
 ## Estado do Git
 
-Repositório inicializado localmente dentro de OxNetLab/, commit único com a implementação validada. Nenhum push externo realizado.
+Repositório local com commit único de implementação + commit da auditoria. Nenhum push externo realizado. Licença e visibilidade: OWNER DECISION REQUIRED (ver [GITHUB_RELEASE_PLAN.md](GITHUB_RELEASE_PLAN.md)).

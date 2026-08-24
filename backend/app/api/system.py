@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app import schemas
-from app.collectors.system_collector import get_system_collector
+from app.collectors.system_collector import get_system_collector, live_process_count
 from app.database import get_db
 from app.models import MetricSample
 
@@ -21,7 +21,11 @@ def system_current() -> schemas.SystemSnapshot:
 
 @router.get("/api/system/latest", response_model=schemas.SystemSnapshot)
 def system_latest(db: Session = Depends(get_db)) -> schemas.SystemSnapshot:
-    """Most recent persisted sample; 404 before the first collection cycle."""
+    """Most recent persisted sample; 404 before the first collection cycle.
+
+    ``process_count`` is not a persisted column, so it reports the live value
+    instead of a misleading zero.
+    """
     row = db.query(MetricSample).order_by(MetricSample.ts.desc()).first()
     if row is None:
         raise HTTPException(status_code=404, detail="No metric sample stored yet.")
@@ -39,7 +43,7 @@ def system_latest(db: Session = Depends(get_db)) -> schemas.SystemSnapshot:
         upload_bps=row.upload_bps,
         download_bps=row.download_bps,
         uptime_seconds=row.uptime_seconds,
-        process_count=0,
+        process_count=live_process_count(),
     )
 
 

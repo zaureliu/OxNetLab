@@ -187,6 +187,11 @@ def collect_network_only() -> tuple[float, float, list[dict]]:
     return get_system_collector().collect_network_view()
 
 
+def live_process_count() -> int:
+    """Current process count; ``process_count`` is not persisted per sample."""
+    return len(psutil.pids())
+
+
 def reset_collector() -> None:
     """Used by tests to obtain a fresh stateful collector."""
     global _collector

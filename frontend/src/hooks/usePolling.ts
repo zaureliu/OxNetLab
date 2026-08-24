@@ -18,8 +18,11 @@ export function usePolling<T>(fetcher: () => Promise<T>, intervalMs: number, dep
 
   useEffect(() => {
     let cancelled = false
+    let inFlight = false
 
     const run = async () => {
+      if (inFlight) return // a slow response must never overlap the next tick
+      inFlight = true
       try {
         const result = await fetcher()
         if (!cancelled) {
@@ -29,6 +32,7 @@ export function usePolling<T>(fetcher: () => Promise<T>, intervalMs: number, dep
       } catch (err) {
         if (!cancelled) setError(err instanceof ApiError ? err.message : String(err))
       } finally {
+        inFlight = false
         if (!cancelled) setLoading(false)
       }
     }

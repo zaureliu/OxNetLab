@@ -72,7 +72,13 @@ async def ping_host(address: str, timeout_ms: int = 2000) -> tuple[bool, float |
     A failure of one target never raises; errors are returned as values so the
     monitoring loop keeps running even when every destination is down.
     """
-    if not address or any(ch in address for ch in " \t;&|<>"):
+    # Reject empty values, shell metacharacters and option-like tokens so the
+    # address can never be parsed as an extra ping.exe flag.
+    if (
+        not address
+        or address[0] in "-/"
+        or any(ch in address for ch in " \t;&|<>")
+    ):
         return False, None, "invalid target address"
 
     process = await asyncio.create_subprocess_exec(

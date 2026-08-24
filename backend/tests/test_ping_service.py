@@ -76,3 +76,12 @@ def test_ping_rejects_injection_style_address():
     success, latency, error = asyncio.run(ping_host("127.0.0.1 & echo pwned"))
     assert success is False
     assert latency is None
+
+
+def test_ping_rejects_option_like_addresses():
+    """Regression: option-like addresses must not be forwarded as ping.exe flags."""
+    for address in ("-n", "-l", "/w", ""):
+        success, latency, error = asyncio.run(ping_host(address))
+        assert success is False
+        assert latency is None
+        assert error == "invalid target address"

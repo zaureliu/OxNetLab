@@ -1,5 +1,92 @@
 # TEST_REPORT — OxNetLab v1.0.0
 
+> **Nota:** as seções abaixo de "AUDITORIA TÉCNICA COMPLETA" documentam a revalidação executada em 2026-08-24. O histórico original de desenvolvimento (2026-08-22) foi preservado no restante do documento.
+
+## AUDITORIA TÉCNICA COMPLETA — 2026-08-24
+
+### Baseline antes de alterações (executado nesta auditoria)
+
+```
+BACKEND TESTS   : 61 passed / 0 failed
+FRONTEND TESTS  : 17 passed / 0 failed
+FRONTEND LINT   : PASS
+FRONTEND BUILD  : PASS
+```
+
+### Após as correções da auditoria (árvore original)
+
+```
+BACKEND TESTS   : 65 passed / 0 failed   (+4 testes de regressão dos bugs corrigidos)
+FRONTEND TESTS  : 17 passed / 0 failed
+FRONTEND LINT   : PASS
+FRONTEND BUILD  : PASS                    (tsc --noEmit + vite build, strict mode)
+COMPILEALL      : PASS                    (python -m compileall backend\app backend\tests scripts)
+```
+
+Novos testes de regressão:
+
+| Teste | Bug coberto |
+| --- | --- |
+| `test_ping_rejects_option_like_addresses` | endereços `-n`, `/w`, `""` nunca chegam ao ping.exe como flags |
+| `test_option_like_addresses_rejected` | API de targets rejeita os mesmos endereços com 422 |
+| `test_system_latest_reports_real_process_count` | `/api/system/latest` não reporta mais `process_count=0` fixo |
+| `test_export_csv_neutralizes_formula_injection` | export CSV neutraliza células iniciadas por `=` |
+
+### Clean copy / clean install (reprodutibilidade)
+
+Procedimento: cópia do working tree sem `.venv`, `node_modules`, `dist`, bancos SQLite, `.env` e caches → diretório temporário limpo.
+
+```
+python -m venv .venv                          → OK
+pip install -r backend\requirements.txt      → OK (todos os imports resolvem)
+python -m compileall ...                      → PASS
+pytest                                        → 65 passed / 0 failed
+npm ci (lockfile-exato)                       → OK
+npm run lint                                  → PASS
+npm run test                                  → 17 passed / 0 failed
+npm run build                                 → PASS
+```
+
+### Smoke test E2E no ambiente limpo (execução real)
+
+```
+PASS | BACKEND STARTUP | http://127.0.0.1:8010
+PASS | HEALTH CHECK | status=ok version=1.0.0
+PASS | DATABASE
+PASS | SYSTEM METRICS | cpu=0.0% ram=83.7%
+PASS | NETWORK INTERFACES | 3 ifaces
+PASS | TARGET ENDPOINT | total_targets=5
+PASS | METRICS PERSISTED | samples=4 smoke_ping=True
+PASS | DNS CHECKS RAN | entries=3
+PASS | HTTP CHECKS RAN | entries=1
+PASS | ALERT ENGINE FIRED | active_alerts=2
+PASS | ALERTS API
+PASS | WEBSOCKET | received event type=metrics
+PASS | FRONTEND BUILD EXISTS | index.html
+PASS | FRONTEND SERVED | http://127.0.0.1:5173
+PASS | FRONTEND -> BACKEND PROXY
+
+SMOKE TEST: PASS
+```
+
+### Port conflict test (ambiente limpo)
+
+Cenário: porta 8000 ocupada por aplicativo real do usuário (nunca encerrado).
+
+```
+PASS | ALTERNATE PORT CONFIG WORKS (backend healthy on 8020)   via mecanismo OXNET_PORT documentado
+PASS | PORT 8000 OWNER UNTOUCHED (still bound by other app)
+PASS | DATABASE AUTO-CREATED ON FIRST RUN
+```
+
+### First run (clone → setup → run → works)
+
+Confirmado no ambiente limpo: sem `backend\.env` prévio e sem nenhum arquivo escondido, o setup cria o ambiente e a aplicação sobe íntegra com banco criado automaticamente.
+
+---
+
+# Relatório original de desenvolvimento (2026-08-22)
+
 Data: 2026-08-22 · Executor: agente (ox-alpha) · Plataforma: Windows 11 / PowerShell 5.1
 
 ## Resumo final

@@ -22,7 +22,10 @@ export function DashboardPage() {
 
   useEffect(() => {
     let cancelled = false
+    let inFlight = false
     const loadAll = async () => {
+      if (inFlight) return // a slow response must never overlap the next tick
+      inFlight = true
       try {
         const [latest, targetList, metricHistory] = await Promise.all([
           api.getSystemLatest().catch(() => null),
@@ -36,6 +39,8 @@ export function DashboardPage() {
         setError(null)
       } catch (err) {
         if (!cancelled) setError(err instanceof ApiError ? err.message : String(err))
+      } finally {
+        inFlight = false
       }
     }
     loadAll()
