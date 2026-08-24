@@ -7,9 +7,10 @@ REPOSITORY NAME: oxnetlab (suggestion; final choice is the owner's)
 DESCRIPTION: Local-first Windows network observability dashboard built with FastAPI, React, TypeScript and SQLite.
 SUGGESTED TOPICS: network-monitoring, observability, fastapi, react, typescript,
                   windows, sqlite, websocket, psutil, dashboard, monitoring
-VISIBILITY: OWNER DECISION REQUIRED
-LICENSE: OWNER DECISION REQUIRED (no LICENSE file exists; README states all rights reserved)
-DEFAULT BRANCH: master
+GITHUB VISIBILITY: PUBLIC
+LICENSE: MIT (see LICENSE file; copyright 2026 Anderson A. Justino)
+GITHUB READINESS: READY
+DEFAULT BRANCH: main
 FIRST TAG: v1.0.0 (NOT CREATED)
 README STATUS: READY
 CI STATUS: READY (.github/workflows/ci.yml — backend windows-latest + frontend ubuntu-latest; no deploy)
@@ -18,17 +19,17 @@ CONTRIBUTING: READY (CONTRIBUTING.md)
 ISSUE TEMPLATES: READY (bug_report.yml, feature_request.yml)
 PR TEMPLATE: READY (.github/pull_request_template.md)
 CLEAN CLONE TEST: see FULL_AUDIT_REPORT.md for the executed result
-BLOCKERS: LICENSE choice and VISIBILITY choice are owner decisions
-READY TO PUBLISH: YES (after owner resolves LICENSE and VISIBILITY)
+BLOCKERS: none (LICENSE = MIT and VISIBILITY = PUBLIC resolved by the owner)
+READY TO PUBLISH: YES — publication authorized
 ```
 
 ## Post-publication steps (owner)
 
 1. Create the repository with the chosen name/visibility (do **not** initialize with a README).
-2. `git remote add origin <url>` then `git push -u origin master`.
+2. `git remote add origin <url>` then `git push -u origin main`.
 3. Optionally create tag `v1.0.0` and a GitHub Release from it.
 4. Add repository description/topics from this document.
-5. Enable branch protection on `master` if desired.
+5. Enable branch protection on `main` if desired.
 
 ## Suggested badges (add to README only AFTER publication)
 

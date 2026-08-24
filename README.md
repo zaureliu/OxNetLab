@@ -242,4 +242,4 @@ Issues and PRs welcome — please read [CONTRIBUTING.md](CONTRIBUTING.md) first.
 
 ## License
 
-No license has been selected yet. All rights reserved by the project owner until a LICENSE file is added.
+Distributed under the **MIT License**. See the [LICENSE](LICENSE) file for details.
