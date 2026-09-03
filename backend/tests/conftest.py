@@ -31,6 +31,9 @@ def client():
 @pytest.fixture(autouse=True)
 def clean_database():
     """Ensure schema exists and wipe all tables after each test for isolation."""
+    from app.services.monitor_service import monitor_service
+
+    monitor_service.last_overview = None
     yield
     from app.database import SessionLocal, init_db
 

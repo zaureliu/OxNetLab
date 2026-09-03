@@ -4,6 +4,63 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
 ## [Unreleased]
 
+## [1.2.2] - 2026-09-03
+
+### Corrigido
+- Events / Alerts compacto: empilhado com Qualidade; altura pelo conteúdo, scroll interno se crescer.
+- Health de volumes: limiar absoluto de GB só em discos ≥ 8 GB; volumes pequenos quase vazios não viram CRITICAL.
+- Drops/errors: total acumulado + delta recente (nunca negativo; reset/troca de iface → 0 recente).
+- CPU do processo: rótulo Process CPU (100% = 1 logical CPU no psutil) e host share quando há vários núcleos.
+- Destinos: coluna Avail a partir das amostras existentes.
+- Startup: overall INITIALIZING até a primeira amostra; sem CRITICAL falso de collector parado.
+
+### Adicionado (NOC dashboard 1.2.1)
+- Monitor Mode: volumes por disco, qualidade (min/avg/max/p95/disponibilidade), interface ativa
+  (link, util, pkts, erros, drops, TCP), top 5 processos, autodiagnóstico OxNetLab, event feed.
+- Gráficos compactos CPU+RAM, RX+TX, latência+jitter; layout preenche a área inferior em 1920×1080.
+- Collector: swap, disk IO, thread count, self CPU/RAM; temperatura só se o SO a expor.
+
+### Adicionado (aplicação portátil e Monitor Mode 1.2.0)
+- Modo operacional **Monitor Mode** (somente leitura): backend rejeita mutações com HTTP 403;
+  a UI oculta controles de alteração. A distribuição portátil inicia nesse modo.
+- Empacotamento Windows portátil (PyInstaller onedir + WebView2): `package_windows.bat`
+  gera `release/OxNetLab-Portable/OxNetLab.exe` sem instalador, Python ou Node no destino.
+- Lifecycle da janela: instância única, bind loopback, espera de health, encerramento
+  limpo do backend filho, logs rotativos e SQLite em `%LOCALAPPDATA%\OxNetLab\`.
+- Fullscreen (F11 / botão) e dashboard responsivo (grid, clamp, container queries)
+  para 1366×768 até 3840×2160.
+- Disponibilidade por métrica `AVAILABLE` / `DEGRADED` / `UNAVAILABLE` / `REQUIRES_ELEVATION`.
+- `GET /api/runtime` (modo, versão, bind).
+
+### Corrigido
+- Bootstrap do frontend falhava por completo se um único GET falhasse (`Promise.all`);
+  agora cada métrica degrada isoladamente (`Promise.allSettled`).
+- Evento WebSocket `health` sobrescrevia `status`/`database_ok`/`version`.
+- `ping.exe` podia ficar órfão se o ciclo fosse cancelado no shutdown.
+- Tráfego de loopback podia entrar no agregado de throughput (detecção inconsistente).
+- Gráficos com largura fixa: ResizeObserver no container.
+
+### Adicionado (dashboard de monitoramento contínuo)
+- Health operacional determinístico `HEALTHY` / `WARNING` / `CRITICAL` em `GET /api/health`
+  (`overall`, `checks`, `reasons`, `active_alert_count`) e evento WebSocket `health`.
+  Checks: aplicação, interface local, gateway, Internet, DNS — sem sondas extras.
+- Snapshot de sistema com hostname, SO, interface ativa, IPv4 e bytes TX/RX (campos live,
+  não persistidos). `GET /api/network` inclui `active_interface`.
+- Persistência de alertas CPU/RAM: setting `alert_persistence_samples` (default 3) para
+  ignorar spikes isolados.
+- Monitor Mode em `/monitor`: layout full-viewport para tela dedicada 16:9 (relógio,
+  uptime, health, métricas, conectividade, destinos, alertas recentes).
+- Sparklines SVG (CPU, RAM, RX/TX, latência, jitter, packet loss) e histórico limitado
+  no frontend (90 pontos de métricas, 60 de ping).
+- Contexto único de telemetria e um único WebSocket compartilhado.
+
+### Alterado
+- UI redesenhada como dashboard de observabilidade (tema escuro denso, hierarquia
+  visual, cards compactos, sem neon/glassmorphism).
+- Polling: fallback só com WS offline; refresh leve de network/health a 20 s com WS
+  online; guards in-flight nas páginas History/Alerts/DNS/HTTP.
+- Versão do produto: 1.1.0.
+
 ### Corrigido (auditoria técnica completa)
 - Endereços de destino iniciando com `-` ou `/` eram aceitos e poderiam ser
   interpretados como flags do `ping.exe` (injeção de argumentos); agora são

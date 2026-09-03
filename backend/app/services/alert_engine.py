@@ -10,6 +10,7 @@ from dataclasses import dataclass
 
 from sqlalchemy.orm import Session
 
+from app.collectors.system_collector import disk_health
 from app.models import Alert, utc_now
 
 logger = logging.getLogger(__name__)
@@ -36,12 +37,44 @@ def _fmt(value: float | None, suffix: str) -> str:
     return f"{value:.1f}{suffix}"
 
 
-def build_system_conditions(snapshot: dict, settings: dict) -> list[AlertCondition]:
-    """CPU, RAM and disk-space rules evaluated against the latest snapshot."""
+def _persistence_window(settings: dict, recent_snapshots: list[dict] | None) -> tuple[int, list[dict]]:
+    """Return ``(required_samples, window)``.
+
+    When ``recent_snapshots`` is omitted the caller is a unit test of the
+    instantaneous rule, so persistence is 1. The monitor always passes the
+    last N persisted samples so isolated spikes do not open CPU/RAM alerts.
+    """
+    if recent_snapshots is None:
+        return 1, []
+    try:
+        required = int(float(settings.get("alert_persistence_samples", "3")))
+    except (TypeError, ValueError):
+        required = 3
+    required = max(1, min(12, required))
+    return required, list(recent_snapshots)
+
+
+def build_system_conditions(
+    snapshot: dict,
+    settings: dict,
+    recent_snapshots: list[dict] | None = None,
+) -> list[AlertCondition]:
+    """CPU, RAM and disk-space rules evaluated against the latest snapshot.
+
+    CPU and RAM require ``alert_persistence_samples`` consecutive readings
+    above threshold when ``recent_snapshots`` is provided (monitor path).
+    Disk space is evaluated on the current snapshot only.
+    """
     conditions: list[AlertCondition] = []
+    required, recent = _persistence_window(settings, recent_snapshots)
+    series = recent if recent else [snapshot]
+    window = series[-required:]
 
     cpu_limit = float(settings["cpu_threshold_percent"])
-    if snapshot["cpu_total"] > cpu_limit:
+    cpu_persistent = len(window) >= required and all(
+        float(sample.get("cpu_total") or 0.0) > cpu_limit for sample in window
+    )
+    if cpu_persistent:
         conditions.append(
             AlertCondition(
                 type="cpu_high",
@@ -49,7 +82,7 @@ def build_system_conditions(snapshot: dict, settings: dict) -> list[AlertConditi
                 title="CPU usage above threshold",
                 description=(
                     f"Total CPU at {snapshot['cpu_total']:.1f}% exceeds the configured "
-                    f"limit of {cpu_limit:.1f}%."
+                    f"limit of {cpu_limit:.1f}% for {required} consecutive sample(s)."
                 ),
                 source="system.cpu",
                 observed=snapshot["cpu_total"],
@@ -58,7 +91,10 @@ def build_system_conditions(snapshot: dict, settings: dict) -> list[AlertConditi
         )
 
     ram_limit = float(settings["ram_threshold_percent"])
-    if snapshot["ram_percent"] > ram_limit:
+    ram_persistent = len(window) >= required and all(
+        float(sample.get("ram_percent") or 0.0) > ram_limit for sample in window
+    )
+    if ram_persistent:
         conditions.append(
             AlertCondition(
                 type="ram_high",
@@ -66,7 +102,8 @@ def build_system_conditions(snapshot: dict, settings: dict) -> list[AlertConditi
                 title="RAM usage above threshold",
                 description=(
                     f"Memory at {snapshot['ram_percent']:.1f}% "
-                    f"({snapshot.get('ram_available_mb', 0.0):.0f} MB free) exceeds {ram_limit:.1f}%."
+                    f"({snapshot.get('ram_available_mb', 0.0):.0f} MB free) exceeds {ram_limit:.1f}% "
+                    f"for {required} consecutive sample(s)."
                 ),
                 source="system.ram",
                 observed=snapshot["ram_percent"],
@@ -76,21 +113,29 @@ def build_system_conditions(snapshot: dict, settings: dict) -> list[AlertConditi
 
     min_free_gb = float(settings["disk_min_free_gb"])
     for disk in snapshot.get("disks", []):
-        if disk["free_gb"] < min_free_gb:
-            conditions.append(
-                AlertCondition(
-                    type="disk_low_free",
-                    severity="MEDIUM",
-                    title=f"Low free space on {disk['mount']}",
-                    description=(
-                        f"{disk['mount']} has {disk['free_gb']:.1f} GB free "
-                        f"({disk['percent']:.1f}% used); minimum configured is {min_free_gb:.1f} GB."
-                    ),
-                    source=f"disk:{disk['mount']}",
-                    observed=disk["free_gb"],
-                    threshold=min_free_gb,
-                )
+        health = disk_health(
+            float(disk.get("percent") or 0.0),
+            float(disk.get("free_gb") or 0.0),
+            disk.get("total_gb"),
+            min_free_gb=min_free_gb,
+        )
+        if health == "HEALTHY":
+            continue
+        conditions.append(
+            AlertCondition(
+                type="disk_low_free",
+                severity="HIGH" if health == "CRITICAL" else "MEDIUM",
+                title=f"Low free space on {disk['mount']}",
+                description=(
+                    f"{disk['mount']} is {health}: {disk.get('percent', 0.0):.1f}% used, "
+                    f"{float(disk.get('free_gb') or 0.0):.1f} GB free "
+                    f"of {float(disk.get('total_gb') or 0.0):.1f} GB."
+                ),
+                source=f"disk:{disk['mount']}",
+                observed=disk.get("percent"),
+                threshold=min_free_gb,
             )
+        )
     return conditions
 
 

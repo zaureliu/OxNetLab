@@ -4,10 +4,14 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-BACKEND_DIR = Path(__file__).resolve().parent.parent
-PROJECT_DIR = BACKEND_DIR.parent
+from app.paths import backend_dir, default_db_path, is_frozen, project_dir, user_data_dir
+
+BACKEND_DIR = backend_dir()
+PROJECT_DIR = project_dir()
 
 load_dotenv(BACKEND_DIR / ".env")
+if is_frozen():
+    load_dotenv(user_data_dir() / ".env", override=False)
 
 
 def _float_env(name: str, default: float) -> float:
@@ -28,12 +32,12 @@ class Config:
     """Static bootstrap configuration. Runtime-tunable values live in the settings table."""
 
     APP_NAME: str = "OxNetLab"
-    VERSION: str = "1.0.0"
+    VERSION: str = "1.2.2"
 
     HOST: str = os.getenv("OXNET_HOST", "127.0.0.1")
     PORT: int = _int_env("OXNET_PORT", 8000)
 
-    DB_PATH: Path = Path(os.getenv("OXNET_DB_PATH", str(BACKEND_DIR / "data" / "oxnetlab.db")))
+    DB_PATH: Path = Path(os.getenv("OXNET_DB_PATH", str(default_db_path())))
 
     COLLECT_INTERVAL_SECONDS: float = _float_env("OXNET_COLLECT_INTERVAL_SECONDS", 5.0)
     PING_TIMEOUT_MS: int = _int_env("OXNET_PING_TIMEOUT_MS", 2000)

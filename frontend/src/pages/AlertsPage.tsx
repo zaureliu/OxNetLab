@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { api, ApiError } from '../api/client'
 import type { AlertItem } from '../types/api'
 import { ErrorBox, Loading } from '../components/ui'
+import { useRuntime } from '../context/RuntimeContext'
 import { formatTimestamp, severityClass } from '../lib/format'
 
 const SEVERITIES = ['', 'INFO', 'LOW', 'MEDIUM', 'HIGH', 'CRITICAL']
@@ -18,6 +19,7 @@ const TYPES = [
 ]
 
 export function AlertsPage() {
+  const readonly = useRuntime().monitor_mode
   const [alerts, setAlerts] = useState<AlertItem[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [status, setStatus] = useState('')
@@ -35,8 +37,18 @@ export function AlertsPage() {
   }, [status, severity, type])
 
   useEffect(() => {
-    load()
-    const timer = window.setInterval(load, 10000)
+    let inFlight = false
+    const run = async () => {
+      if (inFlight) return
+      inFlight = true
+      try {
+        await load()
+      } finally {
+        inFlight = false
+      }
+    }
+    void run()
+    const timer = window.setInterval(() => void run(), 15000)
     return () => window.clearInterval(timer)
   }, [load])
 
@@ -80,7 +92,7 @@ export function AlertsPage() {
           <thead>
             <tr>
               <th>Sev.</th><th>Tipo</th><th>Título</th><th>Origem</th><th>Valor</th><th>Threshold</th>
-              <th>Status</th><th>Ocorr.</th><th>Visto</th><th>Ack</th>
+              <th>Status</th><th>Ocorr.</th><th>Visto</th>{!readonly && <th>Ack</th>}
             </tr>
           </thead>
           <tbody>
@@ -95,14 +107,16 @@ export function AlertsPage() {
                 <td>{alert.status}</td>
                 <td className="mono">{alert.occurrence_count}</td>
                 <td className="mono small">{formatTimestamp(new Date(alert.last_seen_at).getTime() / 1000)}</td>
+                {!readonly && (
                 <td>
                   <button onClick={() => api.ackAlert(alert.id, !alert.acknowledged).then(load)}>
                     {alert.acknowledged ? 'Desfazer' : 'Ack'}
                   </button>
                 </td>
+                )}
               </tr>
             ))}
-            {alerts.length === 0 && <tr><td colSpan={10}>Nenhum alerta para os filtros selecionados.</td></tr>}
+            {alerts.length === 0 && <tr><td colSpan={readonly ? 9 : 10}>Nenhum alerta para os filtros selecionados.</td></tr>}
           </tbody>
         </table>
       </div>

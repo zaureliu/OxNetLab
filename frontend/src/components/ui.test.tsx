@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import { Gauge, StatusDot } from './ui'
+import { Gauge, HealthBadge, StatusDot } from './ui'
 
 describe('Gauge', () => {
   it('shows the clamped percentage', () => {
@@ -23,5 +23,18 @@ describe('StatusDot', () => {
     expect(screen.getByText('OFFLINE')).toBeTruthy()
     rerender(<StatusDot ok={null} />)
     expect(screen.getByText('—')).toBeTruthy()
+  })
+})
+
+describe('HealthBadge', () => {
+  it('renders the overall operational state', () => {
+    render(<HealthBadge overall="HEALTHY" />)
+    expect(screen.getByText('HEALTHY')).toBeTruthy()
+  })
+
+  it('renders initializing without looking like a failure', () => {
+    render(<HealthBadge overall="INITIALIZING" />)
+    const badge = screen.getByText('INITIALIZING')
+    expect(badge.className).toContain('health-initializing')
   })
 })

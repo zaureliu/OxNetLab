@@ -33,6 +33,7 @@ DEFAULTS: dict[str, tuple[str, object]] = {
     "dns_check_interval_seconds": (str(bootstrap.DNS_INTERVAL_SECONDS), lambda v: 10.0 <= float(v) <= 86400.0),
     "http_check_interval_seconds": (str(bootstrap.HTTP_CHECK_INTERVAL_SECONDS), lambda v: 10.0 <= float(v) <= 86400.0),
     "alert_cooldown_seconds": ("300.0", lambda v: 5.0 <= float(v) <= 86400.0),
+    "alert_persistence_samples": ("3", lambda v: 1 <= int(float(v)) <= 12),
     "ping_timeout_ms": (str(bootstrap.PING_TIMEOUT_MS), lambda v: 200.0 <= float(v) <= 30000.0),
     "dns_domains": (json.dumps(["google.com", "cloudflare.com", "microsoft.com"]), _validate_domain_list),
 }

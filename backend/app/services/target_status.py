@@ -39,6 +39,8 @@ def compute_all_target_statuses(db: Session) -> list[dict]:
                 "latency_avg_ms": summary.latency_avg_ms,
                 "jitter_ms": summary.jitter_ms,
                 "packet_loss_pct": summary.packet_loss_pct,
+                "latency_p95_ms": summary.latency_p95_ms,
+                "session_availability_pct": summary.session_availability_pct,
                 "samples_in_window": summary.samples_in_window,
                 "last_check_ts": summary.last_check_ts,
                 "last_error": summary.last_error,

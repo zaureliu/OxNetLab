@@ -6,7 +6,12 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app import schemas
-from app.collectors.system_collector import get_system_collector, live_process_count
+from app.collectors.system_collector import (
+    get_system_collector,
+    host_identity,
+    live_process_count,
+    select_active_interface,
+)
 from app.database import get_db
 from app.models import MetricSample
 
@@ -29,6 +34,15 @@ def system_latest(db: Session = Depends(get_db)) -> schemas.SystemSnapshot:
     row = db.query(MetricSample).order_by(MetricSample.ts.desc()).first()
     if row is None:
         raise HTTPException(status_code=404, detail="No metric sample stored yet.")
+    hostname, os_name = host_identity()
+    try:
+        _upload, _download, interfaces = get_system_collector().collect_network_view()
+        network_status = "AVAILABLE"
+    except Exception:  # noqa: BLE001
+        interfaces = []
+        network_status = "UNAVAILABLE"
+    active = select_active_interface(interfaces)
+    process_count = live_process_count()
     return schemas.SystemSnapshot(
         ts=row.ts,
         cpu_total=row.cpu_total,
@@ -43,14 +57,36 @@ def system_latest(db: Session = Depends(get_db)) -> schemas.SystemSnapshot:
         upload_bps=row.upload_bps,
         download_bps=row.download_bps,
         uptime_seconds=row.uptime_seconds,
-        process_count=live_process_count(),
+        process_count=process_count,
+        hostname=hostname,
+        os_name=os_name,
+        active_interface=active["name"] if active else None,
+        active_ipv4=(active["ipv4"][0] if active and active.get("ipv4") else None),
+        bytes_sent=int(active["bytes_sent"]) if active else 0,
+        bytes_recv=int(active["bytes_recv"]) if active else 0,
+        availability=schemas.AvailabilityMap(
+            cpu="AVAILABLE",
+            ram="AVAILABLE",
+            disk="AVAILABLE",
+            network=network_status,
+            identity="AVAILABLE" if hostname else "UNAVAILABLE",
+            process_count="AVAILABLE" if process_count > 0 else "UNAVAILABLE",
+        ),
     )
 
 
 @router.get("/api/network", response_model=schemas.NetworkInfo)
 def network_info() -> schemas.NetworkInfo:
     upload_bps, download_bps, interfaces = get_system_collector().collect_network_view()
-    return schemas.NetworkInfo(ts=time.time(), interfaces=interfaces, upload_bps=upload_bps, download_bps=download_bps)
+    active = select_active_interface(interfaces)
+    return schemas.NetworkInfo(
+        ts=time.time(),
+        interfaces=interfaces,
+        upload_bps=upload_bps,
+        download_bps=download_bps,
+        active_interface=active["name"] if active else None,
+        active_ipv4=(active["ipv4"][0] if active and active.get("ipv4") else None),
+    )
 
 
 @router.get("/api/metrics/history", response_model=schemas.MetricsHistory)

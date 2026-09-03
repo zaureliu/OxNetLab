@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { createContext, createElement, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { buildWsUrl } from '../api/client'
 import type { WsEvent } from '../types/api'
 
@@ -6,7 +6,14 @@ export type WsStatus = 'connecting' | 'online' | 'offline'
 
 const MAX_BACKOFF_MS = 15000
 
-export function useWebSocket() {
+interface WsValue {
+  status: WsStatus
+  lastEvent: WsEvent | null
+}
+
+const WsContext = createContext<WsValue | null>(null)
+
+function useWebSocketConnection(): WsValue {
   const [status, setStatus] = useState<WsStatus>('connecting')
   const [lastEvent, setLastEvent] = useState<WsEvent | null>(null)
   const attemptsRef = useRef(0)
@@ -57,5 +64,16 @@ export function useWebSocket() {
     }
   }, [])
 
-  return { status, lastEvent }
+  return useMemo(() => ({ status, lastEvent }), [status, lastEvent])
+}
+
+export function WsProvider({ children }: { children: ReactNode }) {
+  const value = useWebSocketConnection()
+  return createElement(WsContext.Provider, { value }, children)
+}
+
+export function useWebSocket(): WsValue {
+  const context = useContext(WsContext)
+  if (context) return context
+  return { status: 'offline', lastEvent: null }
 }

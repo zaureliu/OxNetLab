@@ -7,6 +7,7 @@ import type {
   LatencyPoint,
   MetricPoint,
   NetworkInfo,
+  RuntimeInfo,
   SettingsMap,
   SystemSnapshot,
   TargetStatus,
@@ -69,6 +70,7 @@ function withQuery(path: string, params: Record<string, string | number | undefi
 }
 
 export const api = {
+  getRuntime: () => request<RuntimeInfo>('/api/runtime'),
   getHealth: () => request<Health>('/api/health'),
 
   getSystemCurrent: () => request<SystemSnapshot>('/api/system/current'),

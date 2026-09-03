@@ -17,6 +17,13 @@ function stubFetch(payload: unknown, status = 200) {
 }
 
 describe('api client request paths', () => {
+  it('requests runtime identity', async () => {
+    const fetchStub = stubFetch({ app: 'OxNetLab', version: '1.2.0', monitor_mode: true, readonly: true })
+    const body = await api.getRuntime()
+    expect(fetchStub.mock.calls[0][0]).toBe('/api/runtime')
+    expect(body.monitor_mode).toBe(true)
+  })
+
   it('builds export url with query params', () => {
     const url = api.exportUrl('metrics', 'csv', 120)
     expect(url).toContain('/api/export/metrics')

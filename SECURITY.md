@@ -2,29 +2,33 @@
 
 ## Scope and model
 
-OxNetLab is a **local-first** desktop observability tool. By design it:
+OxNetLab is a **local-first** Windows observability tool. By design it:
 
-- binds to `127.0.0.1` (loopback) unless explicitly reconfigured;
-- runs **without authentication** — anyone with access to your user session can use the API;
-- stores all telemetry in a local SQLite file on your machine;
-- sends nothing to third parties (no analytics, no cloud, no telemetry).
+- binds to `127.0.0.1` (loopback) unless you change `OXNET_HOST` yourself;
+- runs **without authentication or TLS** — anyone with access to the same Windows user session can call the local API;
+- stores telemetry in a local SQLite file (`%LOCALAPPDATA%\OxNetLab\` in the portable build);
+- sends nothing to third parties (no analytics, no cloud, no outbound product telemetry).
 
-Do not expose OxNetLab to untrusted networks. If you need LAN access, you do so at your own risk and should place your own authentication proxy in front.
+The portable GitHub Release starts in **Monitor Mode**: mutating HTTP methods (`POST`, `PUT`, `PATCH`, `DELETE`) are rejected by the backend with HTTP 403 (`MONITOR_MODE`). Hiding UI controls is not the security boundary.
+
+Do not expose OxNetLab on untrusted networks. If you bind beyond loopback, you do so at your own risk and should put your own authentication proxy in front.
 
 ## Data processed
 
-- Local system metrics (CPU, RAM, disks, network interface counters, uptime, process count).
-- Results of probes to destinations **you configure** (ICMP latency/loss, DNS resolutions, HTTP status codes).
+- Local system metrics (CPU, RAM, disks, NIC counters, uptime, process list).
+- Probe results for destinations **you configure** (ICMP, DNS, HTTP).
 - Alert records derived from the above.
 
-No credentials, browsing data or file contents are collected.
+No credentials, browsing history or file contents are collected.
 
 ## Supported versions
 
-Only the latest tagged release receives security fixes while the project is active.
+Only the latest tagged release (`v1.2.2` at the time of this writing) receives security attention while the project is active.
 
 ## Reporting a vulnerability
 
-No private security contact channel exists yet. After this repository is published on GitHub, please use **GitHub Security Advisories** (repository → Security → Report a vulnerability) for private reports. Until then, do not publish exploit details; hold them until a reporting channel is announced.
+Please use **GitHub Security Advisories** on this repository (Security → Report a vulnerability) for private reports.
 
-Please include: affected version/commit, environment (Windows version), reproduction steps and impact assessment.
+Do not open a public Issue with exploit details, secrets or proof-of-concept payloads.
+
+Include: affected version/tag, Windows version, reproduction steps and impact.

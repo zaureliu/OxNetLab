@@ -7,6 +7,12 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 SEVERITY_LEVELS = ("INFO", "LOW", "MEDIUM", "HIGH", "CRITICAL")
 
 
+class HealthCheck(BaseModel):
+    name: str
+    status: str
+    detail: str
+
+
 class HealthResponse(BaseModel):
     status: str
     app: str
@@ -15,6 +21,38 @@ class HealthResponse(BaseModel):
     collector_running: bool
     last_cycle_ts: float | None = None
     timestamp: datetime
+    overall: str = "UNKNOWN"
+    checks: list[HealthCheck] = Field(default_factory=list)
+    reasons: list[str] = Field(default_factory=list)
+    active_alert_count: int = 0
+    monitor_mode: bool = False
+
+
+class RuntimeInfo(BaseModel):
+    app: str
+    version: str
+    monitor_mode: bool
+    readonly: bool
+    frozen: bool = False
+    bind_host: str = "127.0.0.1"
+    bind_port: int = 8000
+    started_ts: float | None = None
+    last_cycle_ts: float | None = None
+    last_cycle_duration_ms: float | None = None
+    ws_clients: int = 0
+    self_cpu_percent: float | None = None
+    self_cpu_host_pct: float | None = None
+    self_rss_mb: float | None = None
+    collector_running: bool = False
+
+
+class AvailabilityMap(BaseModel):
+    cpu: str = "AVAILABLE"
+    ram: str = "AVAILABLE"
+    disk: str = "AVAILABLE"
+    network: str = "AVAILABLE"
+    identity: str = "AVAILABLE"
+    process_count: str = "AVAILABLE"
 
 
 class DiskInfo(BaseModel):
@@ -23,6 +61,16 @@ class DiskInfo(BaseModel):
     free_gb: float
     used_gb: float
     percent: float
+    read_bps: float | None = None
+    write_bps: float | None = None
+    health: str = "HEALTHY"
+
+
+class ProcessInfo(BaseModel):
+    pid: int
+    name: str
+    cpu_percent: float
+    rss_mb: float
 
 
 class SystemSnapshot(BaseModel):
@@ -41,6 +89,39 @@ class SystemSnapshot(BaseModel):
     download_bps: float
     uptime_seconds: float
     process_count: int
+    hostname: str = ""
+    os_name: str = ""
+    active_interface: str | None = None
+    active_ipv4: str | None = None
+    bytes_sent: int = 0
+    bytes_recv: int = 0
+    availability: AvailabilityMap = Field(default_factory=AvailabilityMap)
+    thread_count: int | None = None
+    swap_percent: float | None = None
+    swap_used_mb: float | None = None
+    disk_read_bps: float | None = None
+    disk_write_bps: float | None = None
+    packets_sent: int | None = None
+    packets_recv: int | None = None
+    errors_in: int | None = None
+    errors_out: int | None = None
+    drops_in: int | None = None
+    drops_out: int | None = None
+    errors_in_delta: int | None = None
+    errors_out_delta: int | None = None
+    drops_in_delta: int | None = None
+    drops_out_delta: int | None = None
+    tcp_connections: int | None = None
+    link_speed_mbps: int | None = None
+    link_util_pct: float | None = None
+    top_processes: list[ProcessInfo] = Field(default_factory=list)
+    cycle_duration_ms: float | None = None
+    backend_uptime_seconds: float | None = None
+    self_cpu_percent: float | None = None
+    self_cpu_host_pct: float | None = None
+    self_rss_mb: float | None = None
+    cpu_temp_c: float | None = None
+    ws_clients: int | None = None
 
 
 class InterfaceInfo(BaseModel):
@@ -54,6 +135,17 @@ class InterfaceInfo(BaseModel):
     recv_bps: float = 0.0
     bytes_sent: int = 0
     bytes_recv: int = 0
+    packets_sent: int = 0
+    packets_recv: int = 0
+    errors_in: int = 0
+    errors_out: int = 0
+    drops_in: int = 0
+    drops_out: int = 0
+    errors_in_delta: int = 0
+    errors_out_delta: int = 0
+    drops_in_delta: int = 0
+    drops_out_delta: int = 0
+    link_util_pct: float | None = None
 
 
 class NetworkInfo(BaseModel):
@@ -61,6 +153,8 @@ class NetworkInfo(BaseModel):
     interfaces: list[InterfaceInfo]
     upload_bps: float
     download_bps: float
+    active_interface: str | None = None
+    active_ipv4: str | None = None
 
 
 class TargetCreate(BaseModel):
@@ -100,6 +194,8 @@ class TargetStatusOut(TargetOut):
     latency_avg_ms: float | None = None
     jitter_ms: float | None = None
     packet_loss_pct: float = 0.0
+    latency_p95_ms: float | None = None
+    session_availability_pct: float = 0.0
     samples_in_window: int = 0
     last_check_ts: float | None = None
     last_error: str | None = None

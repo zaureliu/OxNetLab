@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react'
 import { api, ApiError } from '../api/client'
 import type { HttpCheckResult, HttpEndpointStatus } from '../types/api'
 import { ErrorBox, Loading, StatusDot } from '../components/ui'
+import { useRuntime } from '../context/RuntimeContext'
 import { formatTimestamp } from '../lib/format'
 
 export function HttpMonitorPage() {
+  const readonly = useRuntime().monitor_mode
   const [endpoints, setEndpoints] = useState<HttpEndpointStatus[] | null>(null)
   const [results, setResults] = useState<HttpCheckResult[]>([])
   const [selectedId, setSelectedId] = useState<number | null>(null)
@@ -25,9 +27,23 @@ export function HttpMonitorPage() {
   }
 
   useEffect(() => {
-    load()
-    const timer = window.setInterval(load, 15000)
-    return () => window.clearInterval(timer)
+    let cancelled = false
+    let inFlight = false
+    const run = async () => {
+      if (inFlight) return
+      inFlight = true
+      try {
+        if (!cancelled) await load()
+      } finally {
+        inFlight = false
+      }
+    }
+    void run()
+    const timer = window.setInterval(() => void run(), 20000)
+    return () => {
+      cancelled = true
+      window.clearInterval(timer)
+    }
   }, [selectedId])
 
   if (error && !endpoints) return <ErrorBox message={error} />
@@ -36,8 +52,9 @@ export function HttpMonitorPage() {
   return (
     <section>
       <h1>HTTP Monitor</h1>
+      {readonly && <p className="readonly-banner">Monitor Mode — endpoints visíveis; criar, alterar, remover ou forçar check está bloqueado.</p>}
 
-      <div className="panel">
+      {!readonly && <div className="panel">
         <h2>Adicionar endpoint</h2>
         <form
           className="inline-form"
@@ -65,13 +82,13 @@ export function HttpMonitorPage() {
           <button type="submit">Adicionar</button>
         </form>
         {formError && <p className="error-text">{formError}</p>}
-      </div>
+      </div>}
 
       <div className="panel">
         <h2>Endpoints cadastrados</h2>
         <table className="table">
           <thead>
-            <tr><th>Nome</th><th>URL</th><th>Status</th><th>HTTP</th><th>Tempo</th><th>Último check</th><th>Ações</th></tr>
+            <tr><th>Nome</th><th>URL</th><th>Status</th><th>HTTP</th><th>Tempo</th><th>Último check</th><th>{readonly ? 'Histórico' : 'Ações'}</th></tr>
           </thead>
           <tbody>
             {endpoints.map((endpoint) => (
@@ -83,20 +100,24 @@ export function HttpMonitorPage() {
                 <td className="mono">{endpoint.last_response_ms !== null ? `${endpoint.last_response_ms.toFixed(0)} ms` : '—'}</td>
                 <td className="mono small">{formatTimestamp(endpoint.last_check_ts)}</td>
                 <td>
-                  <button onClick={() => api.checkHttpEndpointNow(endpoint.id).then(load)}>Check</button>
-                  <button onClick={() => api.updateHttpEndpoint(endpoint.id, { enabled: !endpoint.enabled }).then(load)}>
-                    {endpoint.enabled ? 'Desativar' : 'Ativar'}
-                  </button>
-                  <button
-                    className="danger"
-                    onClick={() => {
-                      if (window.confirm(`Remover ${endpoint.name}?`)) {
-                        api.deleteHttpEndpoint(endpoint.id).then(load)
-                      }
-                    }}
-                  >
-                    Remover
-                  </button>
+                  {!readonly && (
+                    <>
+                      <button onClick={() => api.checkHttpEndpointNow(endpoint.id).then(load)}>Check</button>
+                      <button onClick={() => api.updateHttpEndpoint(endpoint.id, { enabled: !endpoint.enabled }).then(load)}>
+                        {endpoint.enabled ? 'Desativar' : 'Ativar'}
+                      </button>
+                      <button
+                        className="danger"
+                        onClick={() => {
+                          if (window.confirm(`Remover ${endpoint.name}?`)) {
+                            api.deleteHttpEndpoint(endpoint.id).then(load)
+                          }
+                        }}
+                      >
+                        Remover
+                      </button>
+                    </>
+                  )}
                   <button onClick={() => setSelectedId(endpoint.id)}>Histórico ↓</button>
                 </td>
               </tr>

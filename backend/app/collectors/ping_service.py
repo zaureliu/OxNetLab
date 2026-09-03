@@ -92,8 +92,11 @@ async def ping_host(address: str, timeout_ms: int = 2000) -> tuple[bool, float |
     )
     try:
         stdout, _ = await asyncio.wait_for(process.communicate(), timeout=timeout_ms / 1000 + 5.0)
+    except asyncio.CancelledError:
+        await _kill_ping(process)
+        raise
     except asyncio.TimeoutError:
-        process.kill()
+        await _kill_ping(process)
         return False, None, f"ping timed out after {timeout_ms} ms"
 
     decoded = stdout.decode("utf-8", errors="replace")
@@ -102,3 +105,13 @@ async def ping_host(address: str, timeout_ms: int = 2000) -> tuple[bool, float |
         first_line = decoded.strip().splitlines()[0] if decoded.strip() else "empty ping output"
         return False, None, first_line[:255]
     return success, latency, error
+
+
+async def _kill_ping(process: asyncio.subprocess.Process) -> None:
+    """Ensure a ping.exe child does not survive cancellation or timeout."""
+    try:
+        if process.returncode is None:
+            process.kill()
+            await process.wait()
+    except Exception:  # noqa: BLE001 - best-effort cleanup
+        logger.debug("ping subprocess cleanup failed", exc_info=True)

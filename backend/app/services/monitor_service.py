@@ -11,7 +11,7 @@ from app.collectors.http_check_service import check_url, close_http_client
 from app.collectors.ping_service import ping_host
 from app.collectors.system_collector import get_system_collector
 from app.database import SessionLocal
-from app.models import DnsCheckResult, HttpCheckResult, HttpEndpoint, MetricSample, PingResult, Target
+from app.models import Alert, DnsCheckResult, HttpCheckResult, HttpEndpoint, MetricSample, PingResult, Target
 from app.services import settings_service, target_status
 from app.services.alert_engine import (
     build_http_conditions,
@@ -19,7 +19,8 @@ from app.services.alert_engine import (
     build_target_conditions,
     sync_alerts,
 )
-from app.ws_manager import broadcast_event
+from app.services.health_service import build_overview_from_db
+from app.ws_manager import broadcast_event, manager
 
 logger = logging.getLogger(__name__)
 
@@ -31,16 +32,20 @@ class MonitorService:
         self.collector = get_system_collector()
         self.running = False
         self.last_cycle_ts: float | None = None
+        self.last_overview: dict | None = None
         self.cycles_completed = 0
         self._task: asyncio.Task | None = None
         self._last_dns_run = 0.0
         self._last_http_run = 0.0
         self._last_retention_sweep = 0.0
+        self.started_ts = time.time()
+        self.last_cycle_duration_ms: float | None = None
 
     async def start(self) -> None:
         if self._task is not None and not self._task.done():
             return
         self.running = True
+        self.started_ts = time.time()
         self._task = asyncio.create_task(self._loop(), name="oxnetlab-monitor")
         logger.info("Monitor service started")
 
@@ -98,6 +103,9 @@ class MonitorService:
             )
         )
         db.commit()
+        snapshot["backend_uptime_seconds"] = round(max(0.0, time.time() - self.started_ts), 0)
+        snapshot["ws_clients"] = manager.active_count
+        snapshot["cycle_duration_ms"] = self.last_cycle_duration_ms
         await broadcast_event("metrics", snapshot)
 
         # 2) Ping sweep (concurrent, one probe per enabled target) ----------
@@ -177,8 +185,27 @@ class MonitorService:
         await broadcast_event("http", endpoint_statuses)
 
         # 5) Alert evaluation ----------------------------------------------
+        persist_n = 3
+        try:
+            persist_n = max(1, min(12, int(float(settings.get("alert_persistence_samples", "3")))))
+        except (TypeError, ValueError):
+            persist_n = 3
+        recent_rows = (
+            db.query(MetricSample.cpu_total, MetricSample.ram_percent, MetricSample.ram_available_mb)
+            .order_by(MetricSample.ts.desc())
+            .limit(persist_n)
+            .all()
+        )
+        recent_snapshots = [
+            {
+                "cpu_total": row.cpu_total,
+                "ram_percent": row.ram_percent,
+                "ram_available_mb": row.ram_available_mb,
+            }
+            for row in reversed(recent_rows)
+        ]
         conditions = (
-            build_system_conditions(snapshot, settings)
+            build_system_conditions(snapshot, settings, recent_snapshots)
             + build_target_conditions(target_statuses, settings)
             + build_http_conditions(endpoint_statuses)
         )
@@ -201,13 +228,31 @@ class MonitorService:
                 },
             )
 
-        # 6) Retention sweep ------------------------------------------------
+        # 6) Operational health snapshot (no extra probes) ------------------
+        active_alerts = db.query(Alert).filter(Alert.status == "active").all()
+        _upload, _download, interfaces = self.collector.collect_network_view()
+        overview = build_overview_from_db(
+            db,
+            database_ok=True,
+            collector_running=True,
+            last_cycle_ts=now,
+            snapshot=snapshot,
+            interfaces=interfaces,
+            targets=target_statuses,
+            settings=settings,
+            alerts=active_alerts,
+        )
+        self.last_overview = overview
+        await broadcast_event("health", overview)
+
+        # 7) Retention sweep ------------------------------------------------
         sweep_interval = _retention_sweep_interval(settings)
         if now - self._last_retention_sweep >= sweep_interval:
             self._last_retention_sweep = now
             deleted = apply_retention(db, float(settings["retention_hours"]))
             if deleted:
                 logger.info("Retention sweep removed %s stale rows", deleted)
+        self.last_cycle_duration_ms = round((time.time() - now) * 1000.0, 1)
 
 
 def _retention_sweep_interval(settings: dict[str, str]) -> float:

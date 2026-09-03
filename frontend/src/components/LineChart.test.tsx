@@ -25,6 +25,11 @@ describe('LineChart', () => {
     render(<LineChart series={[]} />)
     expect(screen.getByText(/sem dados ainda/i)).toBeTruthy()
   })
+
+  it('uses formatValue for axis ticks', () => {
+    render(<LineChart series={SERIES} formatValue={(value) => `${Math.round(value)}u`} />)
+    expect(screen.getAllByText(/u$/).length).toBeGreaterThan(0)
+  })
 })
 
 describe('ChartLegend', () => {

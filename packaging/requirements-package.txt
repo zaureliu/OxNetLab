@@ -1,0 +1,3 @@
+# Build-time only. Not required to run the portable executable.
+pyinstaller>=6.3,<7.0
+pywebview>=5.0,<6.0

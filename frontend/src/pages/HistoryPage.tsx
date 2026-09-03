@@ -28,18 +28,29 @@ export function HistoryPage() {
   }, [])
 
   useEffect(() => {
+    let cancelled = false
+    let inFlight = false
     const load = async () => {
+      if (inFlight) return
+      inFlight = true
       try {
         const history = await api.getMetricsHistory(minutes, 400)
-        setMetrics(history.points)
-        setError(null)
+        if (!cancelled) {
+          setMetrics(history.points)
+          setError(null)
+        }
       } catch (err) {
-        setError(err instanceof ApiError ? err.message : String(err))
+        if (!cancelled) setError(err instanceof ApiError ? err.message : String(err))
+      } finally {
+        inFlight = false
       }
     }
-    load()
-    const timer = window.setInterval(load, 15000)
-    return () => window.clearInterval(timer)
+    void load()
+    const timer = window.setInterval(() => void load(), 20000)
+    return () => {
+      cancelled = true
+      window.clearInterval(timer)
+    }
   }, [minutes])
 
   useEffect(() => {
@@ -52,7 +63,7 @@ export function HistoryPage() {
         })
         .catch(() => undefined)
     load()
-    const timer = window.setInterval(load, 20000)
+    const timer = window.setInterval(load, 25000)
     return () => {
       cancelled = true
       window.clearInterval(timer)
@@ -61,14 +72,14 @@ export function HistoryPage() {
 
   if (error) return <ErrorBox message={error} />
 
-  const cpuSeries = [{ name: 'CPU %', color: '#22d3ee', points: toSeries(metrics, (p) => p.cpu_total) }]
-  const ramSeries = [{ name: 'RAM %', color: '#a78bfa', points: toSeries(metrics, (p) => p.ram_percent) }]
+  const cpuSeries = [{ name: 'CPU %', color: '#4aa3df', points: toSeries(metrics, (p) => p.cpu_total) }]
+  const ramSeries = [{ name: 'RAM %', color: '#9b8cff', points: toSeries(metrics, (p) => p.ram_percent) }]
   const trafficSeries = [
-    { name: 'Download KB/s', color: '#34d399', points: toSeries(metrics, (p) => p.download_bps / 1024) },
-    { name: 'Upload KB/s', color: '#fbbf24', points: toSeries(metrics, (p) => p.upload_bps / 1024) },
+    { name: 'Download KB/s', color: '#3ecf8e', points: toSeries(metrics, (p) => p.download_bps / 1024) },
+    { name: 'Upload KB/s', color: '#e6a23c', points: toSeries(metrics, (p) => p.upload_bps / 1024) },
   ]
   const latencySeries = [
-    { name: 'Latência ms', color: '#f472b6', points: toSeries(latencyPoints, (p) => p.latency_ms) },
+    { name: 'Latência ms', color: '#d17aa8', points: toSeries(latencyPoints, (p) => p.latency_ms) },
   ]
 
   return (

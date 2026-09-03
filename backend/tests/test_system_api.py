@@ -10,6 +10,8 @@ def test_system_current_is_real(client):
     assert body["ram_percent"] > 0.0
     assert body["uptime_seconds"] > 0
     assert body["process_count"] > 0
+    assert body["hostname"]
+    assert body["os_name"]
 
 
 def test_system_latest_404_when_empty(client):
@@ -54,6 +56,7 @@ def test_network_interfaces_exposed(client):
     loopback = [iface for iface in body["interfaces"] if "loopback" in iface["name"].lower()]
     assert loopback, "loopback pseudo-interface expected on Windows"
     assert all("name" in iface for iface in body["interfaces"])
+    assert "active_interface" in body
 
 
 def test_metrics_history_persists_and_downsamples(client):

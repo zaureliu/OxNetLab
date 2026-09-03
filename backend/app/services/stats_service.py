@@ -21,6 +21,26 @@ def compute_packet_loss_percent(successes: list[bool]) -> float:
     return round(failures * 100.0 / len(successes), 2)
 
 
+def compute_availability_percent(successes: list[bool]) -> float:
+    """Session availability: successful probes over the window."""
+    if not successes:
+        return 0.0
+    ok = sum(1 for item in successes if item)
+    return round(ok * 100.0 / len(successes), 1)
+
+
+def percentile(values: list[float], p: float) -> float | None:
+    """Linear-interpolated percentile. ``None`` when fewer than 5 samples."""
+    if len(values) < 5:
+        return None
+    ordered = sorted(values)
+    rank = (len(ordered) - 1) * (p / 100.0)
+    low = int(rank)
+    high = min(low + 1, len(ordered) - 1)
+    frac = rank - low
+    return round(ordered[low] * (1.0 - frac) + ordered[high] * frac, 2)
+
+
 @dataclass
 class TargetSummary:
     samples_in_window: int = 0
@@ -31,6 +51,8 @@ class TargetSummary:
     latency_avg_ms: float | None = None
     jitter_ms: float | None = None
     packet_loss_pct: float = 0.0
+    latency_p95_ms: float | None = None
+    session_availability_pct: float = 0.0
     last_check_ts: float | None = None
     last_error: str | None = None
 
@@ -55,6 +77,7 @@ def summarize_ping_window(
 
     successes = [success for _, success, _, _ in rows]
     summary.packet_loss_pct = compute_packet_loss_percent(successes)
+    summary.session_availability_pct = compute_availability_percent(successes)
 
     latencies = [latency for _, success, latency, _ in rows if success and latency is not None]
     if latencies:
@@ -62,4 +85,5 @@ def summarize_ping_window(
         summary.latency_max_ms = round(max(latencies), 2)
         summary.latency_avg_ms = round(sum(latencies) / len(latencies), 2)
         summary.jitter_ms = compute_jitter_ms(latencies)
+        summary.latency_p95_ms = percentile(latencies, 95.0)
     return summary

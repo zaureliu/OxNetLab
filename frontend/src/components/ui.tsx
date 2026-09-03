@@ -1,24 +1,83 @@
-import type { ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { CHECK_LABELS, availabilityClass, healthClass } from '../lib/format'
+import type { HealthCheck } from '../types/api'
 
 export function Card({
   title,
   value,
   sub,
   tone,
+  spark,
+  availability,
   children,
 }: {
   title: string
   value?: string
   sub?: ReactNode
   tone?: 'ok' | 'warn' | 'bad'
+  spark?: ReactNode
+  availability?: string
   children?: ReactNode
 }) {
+  const status = (availability || 'AVAILABLE').toUpperCase()
+  const showAvail = status !== 'AVAILABLE'
   return (
-    <div className={`card${tone ? ` card-${tone}` : ''}`}>
-      <div className="card-title">{title}</div>
-      {value !== undefined && <div className="card-value">{value}</div>}
-      {sub !== undefined && <div className="card-sub">{sub}</div>}
+    <div className={`card${tone ? ` card-${tone}` : ''}${showAvail ? ` card-avail-${status.toLowerCase()}` : ''}`}>
+      <div className="card-title-row">
+        <div className="card-title">{title}</div>
+        {showAvail && <span className={`avail-badge ${availabilityClass(status)}`}>{status}</span>}
+      </div>
+      <div className="card-main">
+        <div className="card-copy">
+          {value !== undefined && <div className="card-value">{value}</div>}
+          {sub !== undefined && <div className="card-sub">{sub}</div>}
+        </div>
+        {spark}
+      </div>
       {children}
+    </div>
+  )
+}
+
+export function HealthBadge({ overall }: { overall?: string }) {
+  const value = (overall || 'UNKNOWN').toUpperCase()
+  return <span className={`health-badge ${healthClass(value)}`}>{value}</span>
+}
+
+export function Clock() {
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 1000)
+    return () => window.clearInterval(timer)
+  }, [])
+  return (
+    <time className="clock" dateTime={now.toISOString()}>
+      {now.toLocaleTimeString()}
+    </time>
+  )
+}
+
+export function Meter({ percent }: { percent: number }) {
+  const clamped = Math.max(0, Math.min(100, percent))
+  const tone = clamped >= 85 ? 'bad' : clamped >= 70 ? 'warn' : 'ok'
+  return (
+    <div className="meter" aria-hidden>
+      <div className={`meter-fill meter-${tone}`} style={{ width: `${clamped}%` }} />
+    </div>
+  )
+}
+
+export function ConnectivityStrip({ checks }: { checks: HealthCheck[] }) {
+  if (checks.length === 0) return null
+  return (
+    <div className="conn-strip">
+      {checks.map((check) => (
+        <div key={check.name} className={`conn-pill conn-${check.status.toLowerCase()}`} title={check.detail}>
+          <span className="conn-name">{CHECK_LABELS[check.name] ?? check.name}</span>
+          <span className="conn-status">{check.status}</span>
+          <span className="conn-detail">{check.detail}</span>
+        </div>
+      ))}
     </div>
   )
 }
@@ -47,7 +106,7 @@ export function Loading() {
 export function Gauge({ percent, label }: { percent: number; label: string }) {
   const clamped = Math.max(0, Math.min(100, percent))
   const angle = (clamped / 100) * 270
-  const color = clamped > 85 ? '#ef4444' : clamped > 65 ? '#f59e0b' : '#22d3ee'
+  const color = clamped > 85 ? '#e85d5d' : clamped > 65 ? '#e6a23c' : '#4aa3df'
   return (
     <div className="gauge">
       <svg viewBox="0 0 120 80" role="img" aria-label={`${label}: ${clamped.toFixed(0)}%`}>

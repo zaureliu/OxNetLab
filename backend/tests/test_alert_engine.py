@@ -37,6 +37,26 @@ def test_healthy_snapshot_raises_nothing():
     assert build_system_conditions(_snapshot(), SETTINGS) == []
 
 
+def test_small_volume_does_not_fire_disk_low_free():
+    snapshot = _snapshot(disks=[{"mount": "F:\\", "free_gb": 0.2, "percent": 5.7, "total_gb": 0.21}])
+    types = {condition.type for condition in build_system_conditions(snapshot, SETTINGS)}
+    assert "disk_low_free" not in types
+
+
+def test_cpu_ram_require_consecutive_samples_when_history_provided():
+    settings = {**SETTINGS, "alert_persistence_samples": "3"}
+    spike = _snapshot(cpu=99.0, ram=40.0)
+    history = [_snapshot(cpu=10.0), _snapshot(cpu=12.0), spike]
+    assert build_system_conditions(spike, settings, history) == []
+
+    persistent = [_snapshot(cpu=95.0), _snapshot(cpu=96.0), _snapshot(cpu=97.0)]
+    types = {condition.type for condition in build_system_conditions(persistent[-1], settings, persistent)}
+    assert types == {"cpu_high"}
+
+    short_window = [_snapshot(cpu=99.0), _snapshot(cpu=99.0)]
+    assert build_system_conditions(short_window[-1], settings, short_window) == []
+
+
 def test_target_rules_offline_latency_loss():
     statuses = [
         {

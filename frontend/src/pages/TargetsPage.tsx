@@ -1,27 +1,19 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { api, ApiError } from '../api/client'
-import type { TargetStatus } from '../types/api'
 import { ErrorBox, Loading, StatusDot } from '../components/ui'
+import { useRuntime } from '../context/RuntimeContext'
+import { useTelemetry } from '../context/TelemetryContext'
 import { formatMs, formatTimestamp } from '../lib/format'
 
 export function TargetsPage() {
-  const [targets, setTargets] = useState<TargetStatus[] | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const runtime = useRuntime()
+  const readonly = runtime.monitor_mode || runtime.readonly
+  const { targets, error, loading, reloadTargets } = useTelemetry()
   const [formError, setFormError] = useState<string | null>(null)
   const [name, setName] = useState('')
   const [address, setAddress] = useState('')
 
-  const load = () =>
-    api
-      .listTargets()
-      .then(setTargets)
-      .catch((err) => setError(err instanceof ApiError ? err.message : String(err)))
-
-  useEffect(() => {
-    load()
-    const timer = window.setInterval(load, 8000)
-    return () => window.clearInterval(timer)
-  }, [])
+  const load = () => reloadTargets()
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
@@ -36,14 +28,15 @@ export function TargetsPage() {
     }
   }
 
-  if (error && !targets) return <ErrorBox message={error} />
-  if (!targets) return <Loading />
+  if (loading && targets.length === 0 && !error) return <Loading />
+  if (error && targets.length === 0) return <ErrorBox message={error} />
 
   return (
     <section>
       <h1>Targets</h1>
+      {readonly && <p className="readonly-banner">Monitor Mode — destinos visíveis; criar, alterar ou remover está bloqueado.</p>}
 
-      <div className="panel">
+      {!readonly && <div className="panel">
         <h2>Adicionar destino</h2>
         <form className="inline-form" onSubmit={submit}>
           <input
@@ -63,7 +56,7 @@ export function TargetsPage() {
           <button type="submit">Adicionar</button>
         </form>
         {formError && <p className="error-text">{formError}</p>}
-      </div>
+      </div>}
 
       {error && <ErrorBox message={error} />}
 
@@ -73,7 +66,8 @@ export function TargetsPage() {
           <thead>
             <tr>
               <th>Nome</th><th>Endereço</th><th>Status</th><th>Lat. atual</th><th>Mín</th><th>Máx</th>
-              <th>Média</th><th>Jitter</th><th>Loss</th><th>Amostras</th><th>Último check</th><th>Ações</th>
+              <th>Média</th><th>Jitter</th><th>Loss</th><th>Amostras</th><th>Último check</th>
+              {!readonly && <th>Ações</th>}
             </tr>
           </thead>
           <tbody>
@@ -92,6 +86,7 @@ export function TargetsPage() {
                 </td>
                 <td className="mono">{target.samples_in_window}</td>
                 <td className="mono small">{formatTimestamp(target.last_check_ts)}</td>
+                {!readonly && (
                 <td>
                   <button onClick={() => api.updateTarget(target.id, { enabled: !target.enabled }).then(load)}>
                     {target.enabled ? 'Desativar' : 'Ativar'}
@@ -107,9 +102,10 @@ export function TargetsPage() {
                     Remover
                   </button>
                 </td>
+                )}
               </tr>
             ))}
-            {targets.length === 0 && <tr><td colSpan={12}>Nenhum destino cadastrado.</td></tr>}
+            {targets.length === 0 && <tr><td colSpan={readonly ? 11 : 12}>Nenhum destino cadastrado.</td></tr>}
           </tbody>
         </table>
       </div>

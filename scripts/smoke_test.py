@@ -248,13 +248,16 @@ def main() -> int:
         record("FRONTEND SERVED", frontend_up, f"http://127.0.0.1:{frontend_port}")
 
         proxied = False
+        proxy_detail = ""
         if frontend_up:
             try:
-                proxied_health = httpx.get(f"http://127.0.0.1:{frontend_port}/api/health", timeout=5)
+                proxied_health = httpx.get(f"http://127.0.0.1:{frontend_port}/api/health", timeout=8)
                 proxied = proxied_health.status_code == 200 and proxied_health.json().get("app") == "OxNetLab"
-            except httpx.HTTPError:
+                proxy_detail = f"status={proxied_health.status_code} body={proxied_health.text[:180]}"
+            except Exception as exc:  # noqa: BLE001 - report any proxy failure as text
                 proxied = False
-        record("FRONTEND -> BACKEND PROXY", proxied)
+                proxy_detail = f"{type(exc).__name__}: {exc}"
+        record("FRONTEND -> BACKEND PROXY", proxied, proxy_detail)
     finally:
         if frontend is not None:
             frontend.stop()

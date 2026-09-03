@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react'
 import { api, ApiError } from '../api/client'
 import type { DnsResult } from '../types/api'
 import { ErrorBox, Loading } from '../components/ui'
+import { useRuntime } from '../context/RuntimeContext'
 import { formatTimestamp } from '../lib/format'
 
 export function DnsPage() {
+  const readonly = useRuntime().monitor_mode
   const [results, setResults] = useState<DnsResult[] | null>(null)
   const [domains, setDomains] = useState<string[]>([])
   const [domainInput, setDomainInput] = useState('')
@@ -22,9 +24,23 @@ export function DnsPage() {
   }
 
   useEffect(() => {
-    load()
-    const timer = window.setInterval(load, 15000)
-    return () => window.clearInterval(timer)
+    let cancelled = false
+    let inFlight = false
+    const run = async () => {
+      if (inFlight) return
+      inFlight = true
+      try {
+        if (!cancelled) await load()
+      } finally {
+        inFlight = false
+      }
+    }
+    void run()
+    const timer = window.setInterval(() => void run(), 20000)
+    return () => {
+      cancelled = true
+      window.clearInterval(timer)
+    }
   }, [])
 
   const runCheck = async () => {
@@ -55,8 +71,9 @@ export function DnsPage() {
   return (
     <section>
       <h1>DNS</h1>
+      {readonly && <p className="readonly-banner">Monitor Mode — consultas on-demand e edição de domínios bloqueadas.</p>}
 
-      <div className="panel">
+      {!readonly && <div className="panel">
         <h2>Executar check agora</h2>
         <div className="inline-form">
           <input
@@ -69,7 +86,7 @@ export function DnsPage() {
             {running ? 'Resolvendo…' : 'Consultar'}
           </button>
         </div>
-      </div>
+      </div>}
 
       <div className="panel">
         <h2>Domínios monitorados periodicamente</h2>
@@ -77,13 +94,16 @@ export function DnsPage() {
           {domains.map((domain) => (
             <li key={domain}>
               {domain}
+              {!readonly && (
               <button className="chip-remove" title="Remover" onClick={() => saveDomains(domains.filter((d) => d !== domain))}>
                 ×
               </button>
+              )}
             </li>
           ))}
           {domains.length === 0 && <li className="muted">Nenhum domínio configurado.</li>}
         </ul>
+        {!readonly && (
         <form
           className="inline-form"
           onSubmit={(event) => {
@@ -101,6 +121,7 @@ export function DnsPage() {
           />
           <button type="submit">Adicionar à lista</button>
         </form>
+        )}
       </div>
 
       {error && <ErrorBox message={error} />}
