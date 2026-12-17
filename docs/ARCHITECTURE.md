@@ -54,7 +54,7 @@ Failure isolation: any exception in a cycle is logged and retried next tick; ind
 
 ### AlertEngine (`app/services/alert_engine.py`)
 
-Rules produce transient `AlertCondition`s each cycle: `cpu_high`, `ram_high`, `disk_low_free`, `target_offline` (needs ≥3 failed probes), `latency_high`, `packet_loss_high` (suppressed when fully offline to avoid double-alerting) and `http_endpoint_down`. CPU and RAM require `alert_persistence_samples` consecutive readings above threshold (default 3) so isolated spikes do not open alerts. Disk is evaluated on the current snapshot only. `sync_alerts` then reconciles:
+Rules produce transient `AlertCondition`s each cycle: `cpu_high`, `ram_high`, `disk_low_free`, `target_offline` (needs ≥3 consecutive failed probes), `latency_high`, `packet_loss_high` (suppressed when fully offline to avoid double-alerting) and `http_endpoint_down`. CPU and RAM require `alert_persistence_samples` consecutive readings above threshold (default 3) so isolated spikes do not open alerts. Disk is evaluated on the current snapshot only. `sync_alerts` then reconciles:
 
 - active alert for the same `(type, source)` → update `last_seen_at`/`occurrence_count` (dedup, no flooding);
 - same key resolved within `alert_cooldown_seconds` → re-open suppressed;
@@ -72,7 +72,7 @@ Deterministic classifier. Never opens sockets. Inputs are the latest snapshot, c
 | --- | --- | --- | --- |
 | `app` | DB + collector running | — | DB down or collector stopped |
 | `local_interface` | ≥1 non-loopback interface UP | no interface data yet | none UP |
-| `gateway` | named/private gateway reachable | short failure window / no samples | ≥3 failed probes |
+| `gateway` | named/private gateway reachable | fewer than 3 consecutive failures / no samples | ≥3 consecutive failed probes |
 | `internet` | all enabled public targets reachable | partial outage or high loss/latency | all public targets offline (mature window) |
 | `dns` | all latest domain checks succeeded | some failed | all failed |
 

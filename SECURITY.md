@@ -9,6 +9,8 @@ OxNetLab is a **local-first** Windows observability tool. By design it:
 - stores telemetry in a local SQLite file (`%LOCALAPPDATA%\OxNetLab\` in the portable build);
 - sends nothing to third parties (no analytics, no cloud, no outbound product telemetry).
 
+The WebSocket endpoint validates the browser ``Origin`` header, because CORS does not apply to WebSockets. Cross-site origins are rejected, so a website the user visits cannot read the loopback telemetry stream. Same-origin, loopback and explicitly configured CORS origins are accepted.
+
 The portable GitHub Release starts in **Monitor Mode**: mutating HTTP methods (`POST`, `PUT`, `PATCH`, `DELETE`) are rejected by the backend with HTTP 403 (`MONITOR_MODE`). Hiding UI controls is not the security boundary.
 
 Do not expose OxNetLab on untrusted networks. If you bind beyond loopback, you do so at your own risk and should put your own authentication proxy in front.

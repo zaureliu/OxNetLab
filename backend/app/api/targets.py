@@ -1,10 +1,12 @@
 """Targets CRUD with validation and live status."""
 from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app import schemas
 from app.database import get_db
 from app.models import PingResult, Target
+from app.services.history_sampling import sampled_row_numbers
 from app.services.target_status import compute_all_target_statuses
 
 router = APIRouter(prefix="/api/targets")
@@ -90,11 +92,22 @@ def target_history(
     if target is None:
         raise HTTPException(status_code=404, detail="Target not found.")
     cutoff = time.time() - minutes * 60
-    rows = (
-        db.query(PingResult.ts, PingResult.latency_ms, PingResult.success)
+    window = db.query(PingResult).filter(PingResult.target_id == target_id, PingResult.ts >= cutoff)
+    total = window.count()
+    numbered = (
+        db.query(
+            PingResult.ts.label("ts"),
+            PingResult.latency_ms.label("latency_ms"),
+            PingResult.success.label("success"),
+            func.row_number().over(order_by=PingResult.ts.asc()).label("row_number"),
+        )
         .filter(PingResult.target_id == target_id, PingResult.ts >= cutoff)
-        .order_by(PingResult.ts.asc())
-        .limit(limit)
+        .subquery()
+    )
+    rows = (
+        db.query(numbered.c.ts, numbered.c.latency_ms, numbered.c.success)
+        .filter(numbered.c.row_number.in_(sampled_row_numbers(total, limit)))
+        .order_by(numbered.c.ts.asc())
         .all()
     )
     points = [schemas.LatencyPoint(ts=row.ts, latency_ms=row.latency_ms, success=row.success) for row in rows]

@@ -84,6 +84,25 @@ def test_websocket_accepts_and_pongs(client):
             assert message["type"] == "pong"
 
 
+def test_websocket_rejects_cross_site_origin(client):
+    """A website the user visits must not read the loopback telemetry stream."""
+    import pytest
+    from starlette.websockets import WebSocketDisconnect
+
+    with TestClient(client.app) as ws_client:
+        with pytest.raises(WebSocketDisconnect) as excinfo:
+            with ws_client.websocket_connect("/ws", headers={"origin": "https://evil.example"}):
+                pass
+        assert excinfo.value.code == 1008
+
+
+def test_websocket_accepts_loopback_origin(client):
+    with TestClient(client.app) as ws_client:
+        with ws_client.websocket_connect("/ws", headers={"origin": "http://127.0.0.1:5173"}) as socket:
+            socket.send_text("ping")
+            assert json.loads(socket.receive_text())["type"] == "pong"
+
+
 def test_websocket_broadcast_reaches_clients(client):
     from app.ws_manager import manager
 
