@@ -197,6 +197,7 @@ class TargetStatusOut(TargetOut):
     latency_p95_ms: float | None = None
     session_availability_pct: float = 0.0
     samples_in_window: int = 0
+    consecutive_failures: int = 0
     last_check_ts: float | None = None
     last_error: str | None = None
 

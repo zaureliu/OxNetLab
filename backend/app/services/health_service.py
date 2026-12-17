@@ -130,15 +130,15 @@ def classify_gateway(targets: list[dict]) -> dict[str, str] | None:
     target = gateways[0]
     label = f"{target.get('name')} ({target.get('address')})"
     online = target.get("online")
-    samples = int(target.get("samples_in_window") or 0)
+    consecutive_failures = int(target.get("consecutive_failures") or 0)
     if online is True:
         latency = target.get("current_latency_ms")
         extra = f" · {latency:.1f} ms" if isinstance(latency, (int, float)) else ""
         return _check("gateway", HEALTHY, f"{label} alcançável{extra}")
-    if online is False and samples >= 3:
-        return _check("gateway", CRITICAL, f"{label} offline ({samples} sondas)")
+    if online is False and consecutive_failures >= 3:
+        return _check("gateway", CRITICAL, f"{label} offline ({consecutive_failures} falhas consecutivas)")
     if online is False:
-        return _check("gateway", WARNING, f"{label} falhando (janela ainda curta)")
+        return _check("gateway", WARNING, f"{label} falhando ({consecutive_failures} falha(s) consecutiva(s))")
     return _check("gateway", UNKNOWN, f"{label} sem amostras ainda")
 
 
@@ -170,7 +170,7 @@ def classify_internet(targets: list[dict]) -> dict[str, str] | None:
         status = WARNING if loss >= 10.0 or (isinstance(latency, (int, float)) and latency >= 300) else HEALTHY
         return _check("internet", status, " · ".join(parts))
     if offline and not online:
-        mature = all(int(target.get("samples_in_window") or 0) >= 3 for target in offline)
+        mature = all(int(target.get("consecutive_failures") or 0) >= 3 for target in offline)
         status = CRITICAL if mature else WARNING
         return _check("internet", status, f"todos os {len(offline)} destinos públicos offline")
     if offline:

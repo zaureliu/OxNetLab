@@ -94,6 +94,8 @@ def test_metrics_history_persists_and_downsamples(client):
     assert payload["count"] == 10
     ts_list = [point["ts"] for point in payload["points"]]
     assert ts_list == sorted(ts_list)
+    assert payload["points"][0]["cpu_total"] == 0.0
+    assert payload["points"][-1]["cpu_total"] == 24.0
 
     full = client.get("/api/metrics/history?minutes=60&max_points=300").json()
     assert full["count"] == 25

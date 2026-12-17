@@ -59,9 +59,22 @@ def test_summarize_offline_reports_error():
     ]
     summary = summarize_ping_window(rows)
     assert summary.online is False
+    assert summary.consecutive_failures == 1
     assert summary.last_error == "esgotado o tempo limite"
     assert summary.packet_loss_pct == 50.0
     assert summary.jitter_ms == 0.0
+
+
+def test_summarize_counts_only_trailing_consecutive_failures():
+    rows = [
+        (1000.0, False, None, "timeout"),
+        (1010.0, True, 10.0, None),
+        (1020.0, False, None, "timeout"),
+        (1030.0, False, None, "timeout"),
+        (1040.0, False, None, "timeout"),
+    ]
+    summary = summarize_ping_window(rows)
+    assert summary.consecutive_failures == 3
 
 
 def test_summarize_empty_window():
