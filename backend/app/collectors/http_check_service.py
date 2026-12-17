@@ -2,7 +2,13 @@
 
 SSL verification is always enabled; certificate errors are reported as
 failures instead of being silently ignored.
+
+Checks measure the endpoint directly: proxy variables from the process
+environment are ignored (``trust_env=False``), the response body is read
+only up to a small cap, and the whole exchange has a total deadline so a
+slow-drip endpoint cannot stall the monitor cycle.
 """
+import asyncio
 import logging
 import time
 
@@ -11,6 +17,8 @@ import httpx
 logger = logging.getLogger(__name__)
 
 _DEFAULT_TIMEOUT = httpx.Timeout(10.0, connect=5.0)
+_TOTAL_TIMEOUT_SECONDS = 10.0
+_MAX_BODY_BYTES = 64 * 1024
 
 _client: httpx.AsyncClient | None = None
 
@@ -18,7 +26,12 @@ _client: httpx.AsyncClient | None = None
 def get_http_client() -> httpx.AsyncClient:
     global _client
     if _client is None or _client.is_closed:
-        _client = httpx.AsyncClient(follow_redirects=True, timeout=_DEFAULT_TIMEOUT, verify=True)
+        _client = httpx.AsyncClient(
+            follow_redirects=True,
+            timeout=_DEFAULT_TIMEOUT,
+            verify=True,
+            trust_env=False,
+        )
     return _client
 
 
@@ -27,6 +40,17 @@ async def close_http_client() -> None:
     if _client is not None and not _client.is_closed:
         await _client.aclose()
     _client = None
+
+
+async def _fetch_status_code(url: str) -> int:
+    """GET ``url`` and return the status code, reading only a body prefix."""
+    async with get_http_client().stream("GET", url) as response:
+        received = 0
+        async for chunk in response.aiter_bytes():
+            received += len(chunk)
+            if received >= _MAX_BODY_BYTES:
+                break
+        return response.status_code
 
 
 async def check_url(url: str) -> dict:
@@ -41,13 +65,15 @@ async def check_url(url: str) -> dict:
     online = False
 
     try:
-        response = await get_http_client().get(url)
-        status_code = response.status_code
-        online = 200 <= response.status_code < 400
+        async with asyncio.timeout(_TOTAL_TIMEOUT_SECONDS):
+            status_code = await _fetch_status_code(url)
+        online = classify_status(status_code)
         if not online:
-            error = f"HTTP {response.status_code}"
-    except httpx.TimeoutException:
+            error = f"HTTP {status_code}"
+    except (TimeoutError, httpx.TimeoutException):
         error = "request timeout"
+    except httpx.InvalidURL as exc:
+        error = f"invalid URL: {exc}"[:255]
     except httpx.ConnectError as exc:
         error = f"connection failed: {exc}"[:255]
     except httpx.HTTPError as exc:

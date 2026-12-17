@@ -2,6 +2,7 @@
 import time
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import schemas
@@ -28,7 +29,11 @@ def create_endpoint(payload: schemas.HttpEndpointCreate, db: Session = Depends(g
         raise HTTPException(status_code=409, detail=f"URL {payload.url!r} is already monitored.")
     endpoint = HttpEndpoint(name=payload.name, url=payload.url)
     db.add(endpoint)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail=f"An endpoint named {payload.name!r} already exists.")
     db.refresh(endpoint)
     statuses = compute_endpoint_statuses(db)
     return next(status for status in statuses if status["id"] == endpoint.id)
@@ -40,15 +45,30 @@ def update_endpoint(endpoint_id: int, payload: schemas.HttpEndpointUpdate, db: S
     if endpoint is None:
         raise HTTPException(status_code=404, detail="Endpoint not found.")
     if payload.name is not None and payload.name != endpoint.name:
-        clash = db.query(HttpEndpoint).filter(HttpEndpoint.name == payload.name).first()
+        clash = (
+            db.query(HttpEndpoint)
+            .filter(HttpEndpoint.name == payload.name, HttpEndpoint.id != endpoint_id)
+            .first()
+        )
         if clash is not None:
             raise HTTPException(status_code=409, detail=f"An endpoint named {payload.name!r} already exists.")
         endpoint.name = payload.name
     if payload.url is not None and payload.url != endpoint.url:
-        endpoint.url = payload.url.strip()
+        clash = (
+            db.query(HttpEndpoint)
+            .filter(HttpEndpoint.url == payload.url, HttpEndpoint.id != endpoint_id)
+            .first()
+        )
+        if clash is not None:
+            raise HTTPException(status_code=409, detail=f"URL {payload.url!r} is already monitored.")
+        endpoint.url = payload.url
     if payload.enabled is not None:
         endpoint.enabled = payload.enabled
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="An endpoint with that name already exists.")
     statuses = compute_endpoint_statuses(db)
     return next(status for status in statuses if status["id"] == endpoint.id)
 

@@ -1,5 +1,6 @@
 """Targets CRUD with validation and live status."""
 from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import schemas
@@ -38,7 +39,11 @@ def create_target(payload: schemas.TargetCreate, db: Session = Depends(get_db)) 
         raise HTTPException(status_code=409, detail=f"Address {address!r} is already monitored as {address_clash.name!r}.")
     target = Target(name=payload.name, address=address, enabled=payload.enabled)
     db.add(target)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail=f"A target named {payload.name!r} already exists.")
     db.refresh(target)
     statuses = compute_all_target_statuses(db)
     return next(status for status in statuses if status["id"] == target.id)
@@ -50,19 +55,23 @@ def update_target(target_id: int, payload: schemas.TargetUpdate, db: Session = D
     if target is None:
         raise HTTPException(status_code=404, detail="Target not found.")
     if payload.name is not None and payload.name != target.name:
-        clash = db.query(Target).filter(Target.name == payload.name).first()
+        clash = db.query(Target).filter(Target.name == payload.name, Target.id != target_id).first()
         if clash is not None:
             raise HTTPException(status_code=409, detail=f"A target named {payload.name!r} already exists.")
-        target.name = payload.name.strip()
+        target.name = payload.name
     if payload.address is not None and payload.address != target.address:
         address = _validate_address(payload.address)
-        clash = db.query(Target).filter(Target.address == address).first()
+        clash = db.query(Target).filter(Target.address == address, Target.id != target_id).first()
         if clash is not None:
             raise HTTPException(status_code=409, detail=f"Address {address!r} is already monitored.")
         target.address = address
     if payload.enabled is not None:
         target.enabled = payload.enabled
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="A target with that name already exists.")
     statuses = compute_all_target_statuses(db)
     return next(status for status in statuses if status["id"] == target.id)
 
