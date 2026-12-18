@@ -17,6 +17,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+
 from app.paths import ensure_user_data_dir, is_frozen, user_data_dir
 
 logger = logging.getLogger(__name__)

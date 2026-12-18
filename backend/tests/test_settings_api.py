@@ -46,7 +46,7 @@ def test_dns_domains_roundtrip(client):
 
 def test_alerts_ack_flow(client):
     from app.database import SessionLocal
-    from app.models import Alert, utc_now
+    from app.models import Alert
 
     db = SessionLocal()
     try:

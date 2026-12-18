@@ -29,7 +29,7 @@ echo   OK: .venv ready
 
 echo [3/6] Installing backend dependencies...
 ".venv\Scripts\python.exe" -m pip install --quiet --upgrade pip
-".venv\Scripts\python.exe" -m pip install --quiet -r backend\requirements.txt
+".venv\Scripts\python.exe" -m pip install --quiet -r backend\requirements-dev.txt
 if errorlevel 1 (
     echo ERROR: pip install failed. Check your internet connection and try again.
     goto fail

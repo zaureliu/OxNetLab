@@ -11,7 +11,6 @@ PING_WINDOW_SECONDS = 900.0
 def compute_all_target_statuses(db: Session) -> list[dict]:
     """Latest availability/latency stats for every target (windowed)."""
     statuses: list[dict] = []
-    cutoff = 0.0
     targets = db.query(Target).order_by(Target.id).all()
     for target in targets:
         rows = (

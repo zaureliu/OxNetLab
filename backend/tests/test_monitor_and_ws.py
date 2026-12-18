@@ -13,7 +13,6 @@ from app.services.monitor_service import apply_retention
 
 def test_full_cycle_with_local_targets_only(client):
     """One real monitor cycle restricted to localhost targets/domains."""
-    from app.main import app
     from app.services import settings_service
     from app.services.monitor_service import monitor_service
 
