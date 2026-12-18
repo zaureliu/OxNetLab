@@ -4,8 +4,8 @@ import logging
 
 from sqlalchemy.orm import Session
 
-from app.models import Setting
 from app.config import config as bootstrap
+from app.models import Setting
 
 logger = logging.getLogger(__name__)
 
