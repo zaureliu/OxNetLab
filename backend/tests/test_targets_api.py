@@ -107,3 +107,19 @@ def test_status_summary_reflects_stored_results(client):
     assert mine["online"] is False
     assert mine["packet_loss_pct"] == 33.33
     assert mine["latency_avg_ms"] == 15.0
+
+
+def test_patch_name_is_normalized_before_duplicate_check(client):
+    """Regression: renaming to " Foo " used to slip past the clash check and 500."""
+    assert _create(client, name="Foo", address="192.168.0.10").status_code == 201
+    other = _create(client, name="Bar", address="192.168.0.11").json()
+
+    clash = client.patch(f"/api/targets/{other['id']}", json={"name": " Foo "})
+    assert clash.status_code == 409
+
+    renamed = client.patch(f"/api/targets/{other['id']}", json={"name": "  Baz  "})
+    assert renamed.status_code == 200
+    assert renamed.json()["name"] == "Baz"
+
+    blank = client.patch(f"/api/targets/{other['id']}", json={"name": "   "})
+    assert blank.status_code == 422

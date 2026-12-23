@@ -46,7 +46,7 @@ def test_dns_domains_roundtrip(client):
 
 def test_alerts_ack_flow(client):
     from app.database import SessionLocal
-    from app.models import Alert, utc_now
+    from app.models import Alert
 
     db = SessionLocal()
     try:
@@ -65,3 +65,16 @@ def test_alerts_ack_flow(client):
 
     missing = client.post("/api/alerts/999999/ack", json={"acknowledged": True})
     assert missing.status_code == 404
+
+
+def test_put_settings_rejects_non_finite_numbers(client):
+    """Regression: int(float("inf")) raised OverflowError and returned 500."""
+    for key, value in (
+        ("alert_persistence_samples", "inf"),
+        ("alert_persistence_samples", "-inf"),
+        ("alert_persistence_samples", "nan"),
+        ("cpu_threshold_percent", "inf"),
+        ("collect_interval_seconds", "nan"),
+    ):
+        response = client.put("/api/settings", json={"values": {key: value}})
+        assert response.status_code == 400, f"{key}={value} should be rejected"

@@ -1,11 +1,12 @@
 """Runtime settings stored in the database with typed defaults and validation."""
 import json
 import logging
+import math
 
 from sqlalchemy.orm import Session
 
-from app.models import Setting
 from app.config import config as bootstrap
+from app.models import Setting
 
 logger = logging.getLogger(__name__)
 
@@ -21,20 +22,36 @@ def _validate_domain_list(raw_value: str) -> bool:
     return True
 
 
+def _float_between(low: float, high: float):
+    def validate(raw: str) -> bool:
+        value = float(raw)
+        return math.isfinite(value) and low <= value <= high
+
+    return validate
+
+
+def _int_between(low: int, high: int):
+    def validate(raw: str) -> bool:
+        value = float(raw)
+        return math.isfinite(value) and low <= int(value) <= high
+
+    return validate
+
+
 # key -> (default value, validator)
 DEFAULTS: dict[str, tuple[str, object]] = {
-    "collect_interval_seconds": (str(bootstrap.COLLECT_INTERVAL_SECONDS), lambda v: 1.0 <= float(v) <= 3600),
-    "retention_hours": (str(bootstrap.RETENTION_HOURS), lambda v: 1.0 <= float(v) <= 24 * 30),
-    "cpu_threshold_percent": ("90.0", lambda v: 1.0 <= float(v) <= 100.0),
-    "ram_threshold_percent": ("90.0", lambda v: 1.0 <= float(v) <= 100.0),
-    "disk_min_free_gb": ("2.0", lambda v: 0.0 <= float(v) <= 100000.0),
-    "latency_threshold_ms": ("300.0", lambda v: 5.0 <= float(v) <= 600000.0),
+    "collect_interval_seconds": (str(bootstrap.COLLECT_INTERVAL_SECONDS), _float_between(1.0, 3600.0)),
+    "retention_hours": (str(bootstrap.RETENTION_HOURS), _float_between(1.0, 24.0 * 30)),
+    "cpu_threshold_percent": ("90.0", _float_between(1.0, 100.0)),
+    "ram_threshold_percent": ("90.0", _float_between(1.0, 100.0)),
+    "disk_min_free_gb": ("2.0", _float_between(0.0, 100000.0)),
+    "latency_threshold_ms": ("300.0", _float_between(5.0, 600000.0)),
     "packet_loss_threshold_pct": ("20.0", lambda v: 0.0 < float(v) <= 100.0),
-    "dns_check_interval_seconds": (str(bootstrap.DNS_INTERVAL_SECONDS), lambda v: 10.0 <= float(v) <= 86400.0),
-    "http_check_interval_seconds": (str(bootstrap.HTTP_CHECK_INTERVAL_SECONDS), lambda v: 10.0 <= float(v) <= 86400.0),
-    "alert_cooldown_seconds": ("300.0", lambda v: 5.0 <= float(v) <= 86400.0),
-    "alert_persistence_samples": ("3", lambda v: 1 <= int(float(v)) <= 12),
-    "ping_timeout_ms": (str(bootstrap.PING_TIMEOUT_MS), lambda v: 200.0 <= float(v) <= 30000.0),
+    "dns_check_interval_seconds": (str(bootstrap.DNS_INTERVAL_SECONDS), _float_between(10.0, 86400.0)),
+    "http_check_interval_seconds": (str(bootstrap.HTTP_CHECK_INTERVAL_SECONDS), _float_between(10.0, 86400.0)),
+    "alert_cooldown_seconds": ("300.0", _float_between(5.0, 86400.0)),
+    "alert_persistence_samples": ("3", _int_between(1, 12)),
+    "ping_timeout_ms": (str(bootstrap.PING_TIMEOUT_MS), _float_between(200.0, 30000.0)),
     "dns_domains": (json.dumps(["google.com", "cloudflare.com", "microsoft.com"]), _validate_domain_list),
 }
 
@@ -94,7 +111,7 @@ def update_settings(db: Session, values: dict[str, str]) -> dict[str, str]:
             if not validator(candidate):
                 errors.append(f"invalid value for {key}: {candidate!r}")
                 continue
-        except (ValueError, TypeError, json.JSONDecodeError):
+        except (ValueError, TypeError, OverflowError, json.JSONDecodeError):
             errors.append(f"invalid value for {key}: {candidate!r}")
             continue
         normalized[key] = candidate

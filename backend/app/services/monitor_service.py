@@ -24,6 +24,26 @@ from app.ws_manager import broadcast_event, manager
 
 logger = logging.getLogger(__name__)
 
+# Concurrency caps for probe fan-out. Ping spawns one subprocess per target
+# and HTTP checks share one client, so an unbounded gather over a large
+# configured list could exhaust processes or sockets in a single cycle.
+_MAX_CONCURRENT_PINGS = 20
+_MAX_CONCURRENT_HTTP_CHECKS = 10
+
+
+async def _gather_bounded(coroutines, limit: int) -> list:
+    """``asyncio.gather`` with at most ``limit`` coroutines running at once.
+
+    Order and ``return_exceptions=True`` semantics match ``asyncio.gather``.
+    """
+    semaphore = asyncio.Semaphore(limit)
+
+    async def run(coroutine):
+        async with semaphore:
+            return await coroutine
+
+    return await asyncio.gather(*(run(coroutine) for coroutine in coroutines), return_exceptions=True)
+
 
 class MonitorService:
     """Owns the periodic collection task. One instance per application."""
@@ -111,9 +131,9 @@ class MonitorService:
         # 2) Ping sweep (concurrent, one probe per enabled target) ----------
         ping_timeout_ms = int(float(settings["ping_timeout_ms"]))
         targets = db.query(Target).filter(Target.enabled.is_(True)).all()
-        outcomes = await asyncio.gather(
-            *(ping_host(target.address, ping_timeout_ms) for target in targets),
-            return_exceptions=True,
+        outcomes = await _gather_bounded(
+            [ping_host(target.address, ping_timeout_ms) for target in targets],
+            _MAX_CONCURRENT_PINGS,
         )
         for target, outcome in zip(targets, outcomes):
             if isinstance(outcome, Exception):
@@ -155,7 +175,10 @@ class MonitorService:
         if now - self._last_http_run >= http_interval:
             self._last_http_run = now
             endpoints = db.query(HttpEndpoint).filter(HttpEndpoint.enabled.is_(True)).all()
-            results = await asyncio.gather(*(check_url(endpoint.url) for endpoint in endpoints), return_exceptions=True)
+            results = await _gather_bounded(
+                [check_url(endpoint.url) for endpoint in endpoints],
+                _MAX_CONCURRENT_HTTP_CHECKS,
+            )
             for endpoint, outcome in zip(endpoints, results):
                 if isinstance(outcome, Exception):
                     payload = {
@@ -188,7 +211,7 @@ class MonitorService:
         persist_n = 3
         try:
             persist_n = max(1, min(12, int(float(settings.get("alert_persistence_samples", "3")))))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             persist_n = 3
         recent_rows = (
             db.query(MetricSample.cpu_total, MetricSample.ram_percent, MetricSample.ram_available_mb)

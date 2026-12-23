@@ -48,7 +48,7 @@ def _persistence_window(settings: dict, recent_snapshots: list[dict] | None) -> 
         return 1, []
     try:
         required = int(float(settings.get("alert_persistence_samples", "3")))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         required = 3
     required = max(1, min(12, required))
     return required, list(recent_snapshots)
