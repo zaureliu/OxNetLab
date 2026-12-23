@@ -170,6 +170,7 @@ export interface TargetStatus {
   latency_p95_ms?: number | null
   session_availability_pct?: number
   samples_in_window: number
+  consecutive_failures?: number
   last_check_ts: number | null
   last_error: string | null
 }

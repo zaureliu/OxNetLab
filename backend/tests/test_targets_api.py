@@ -70,6 +70,24 @@ def test_history_endpoint_uses_real_rows(client):
     assert client.get("/api/targets/99999/history").status_code == 404
 
 
+def test_history_downsampling_spans_window_and_includes_latest(client):
+    created = _create(client, name="History", address="192.168.0.2").json()
+    base_ts = __import__("time").time() - 1000
+    db = SessionLocal()
+    try:
+        for i in range(25):
+            db.add(PingResult(target_id=created["id"], ts=base_ts + i, success=True, latency_ms=float(i)))
+        db.commit()
+    finally:
+        db.close()
+
+    payload = client.get(f"/api/targets/{created['id']}/history?minutes=60&limit=10").json()
+    assert payload["count"] == 10
+    assert payload["points"][0]["ts"] == base_ts
+    assert payload["points"][-1]["ts"] == base_ts + 24
+    assert payload["points"][-1]["latency_ms"] == 24.0
+
+
 def test_status_summary_reflects_stored_results(client):
     created = _create(client).json()
     db = SessionLocal()

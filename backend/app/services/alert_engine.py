@@ -148,15 +148,16 @@ def build_target_conditions(statuses: list[dict], settings: dict) -> list[AlertC
     for status in statuses:
         label = f"{status['name']} ({status['address']})"
         window = int(status.get("samples_in_window", 0))
+        consecutive_failures = int(status.get("consecutive_failures") or 0)
 
-        if status.get("online") is False and window >= 3:
+        if status.get("online") is False and consecutive_failures >= 3:
             conditions.append(
                 AlertCondition(
                     type="target_offline",
                     severity="HIGH",
                     title=f"Target offline: {label}",
                     description=(
-                        f"{window} consecutive probes failed"
+                        f"{consecutive_failures} consecutive probes failed"
                         + (f"; last error: {status['last_error']}" if status.get("last_error") else ".")
                     ),
                     source=f"target:{status['id']}",

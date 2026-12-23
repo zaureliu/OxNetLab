@@ -65,6 +65,7 @@ def test_target_rules_offline_latency_loss():
             "address": "192.168.0.1",
             "online": False,
             "samples_in_window": 5,
+            "consecutive_failures": 5,
             "last_error": "request timed out",
             "latency_avg_ms": None,
             "packet_loss_pct": 100.0,
@@ -98,9 +99,22 @@ def test_target_rules_offline_latency_loss():
     assert all("target:3" != source for sources in by_type.values() for source in sources)
 
 
-def test_offline_requires_window_of_three():
-    flaky = [{"id": 7, "name": "X", "address": "a.b", "online": False, "samples_in_window": 2, "packet_loss_pct": 100.0}]
-    assert build_target_conditions(flaky, SETTINGS) == []
+def test_offline_requires_three_consecutive_failures():
+    short = [{"id": 7, "name": "X", "address": "a.b", "online": False, "samples_in_window": 2,
+              "consecutive_failures": 2, "packet_loss_pct": 100.0}]
+    assert build_target_conditions(short, SETTINGS) == []
+
+    # Regression: one dropped probe after a long healthy window is not an
+    # offline alert, even though the window itself is mature.
+    single_drop = [{"id": 7, "name": "X", "address": "a.b", "online": False, "samples_in_window": 30,
+                    "consecutive_failures": 1, "packet_loss_pct": 3.33, "last_error": "request timed out"}]
+    assert build_target_conditions(single_drop, SETTINGS) == []
+
+    persistent = [{"id": 7, "name": "X", "address": "a.b", "online": False, "samples_in_window": 30,
+                   "consecutive_failures": 3, "packet_loss_pct": 10.0, "last_error": "request timed out"}]
+    conditions = build_target_conditions(persistent, SETTINGS)
+    assert [condition.type for condition in conditions] == ["target_offline"]
+    assert conditions[0].description.startswith("3 consecutive probes failed")
 
 
 def test_http_rule_only_for_enabled_endpoints():

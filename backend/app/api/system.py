@@ -3,6 +3,7 @@ import json
 import time
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app import schemas
@@ -14,6 +15,7 @@ from app.collectors.system_collector import (
 )
 from app.database import get_db
 from app.models import MetricSample
+from app.services.history_sampling import sampled_row_numbers
 
 router = APIRouter()
 
@@ -97,15 +99,31 @@ def metrics_history(
 ) -> schemas.MetricsHistory:
     """Persisted CPU/RAM/throughput series, downsampled to ``max_points``."""
     cutoff = time.time() - minutes * 60
-    rows = (
-        db.query(MetricSample)
+    total = db.query(MetricSample).filter(MetricSample.ts >= cutoff).count()
+    numbered = (
+        db.query(
+            MetricSample.ts.label("ts"),
+            MetricSample.cpu_total.label("cpu_total"),
+            MetricSample.ram_percent.label("ram_percent"),
+            MetricSample.upload_bps.label("upload_bps"),
+            MetricSample.download_bps.label("download_bps"),
+            func.row_number().over(order_by=MetricSample.ts.asc()).label("row_number"),
+        )
         .filter(MetricSample.ts >= cutoff)
-        .order_by(MetricSample.ts.asc())
+        .subquery()
+    )
+    rows = (
+        db.query(
+            numbered.c.ts,
+            numbered.c.cpu_total,
+            numbered.c.ram_percent,
+            numbered.c.upload_bps,
+            numbered.c.download_bps,
+        )
+        .filter(numbered.c.row_number.in_(sampled_row_numbers(total, max_points)))
+        .order_by(numbered.c.ts.asc())
         .all()
     )
-    if len(rows) > max_points:
-        stride = len(rows) / max_points
-        rows = [rows[int(i * stride)] for i in range(max_points)]
     points = [
         schemas.MetricPoint(
             ts=row.ts,

@@ -44,6 +44,7 @@ def percentile(values: list[float], p: float) -> float | None:
 @dataclass
 class TargetSummary:
     samples_in_window: int = 0
+    consecutive_failures: int = 0
     online: bool | None = None
     current_latency_ms: float | None = None
     latency_min_ms: float | None = None
@@ -76,6 +77,10 @@ def summarize_ping_window(
     summary.last_error = last_error if not last_success else None
 
     successes = [success for _, success, _, _ in rows]
+    for success in reversed(successes):
+        if success:
+            break
+        summary.consecutive_failures += 1
     summary.packet_loss_pct = compute_packet_loss_percent(successes)
     summary.session_availability_pct = compute_availability_percent(successes)
 

@@ -34,7 +34,10 @@ def _iface(name, is_up=True, ipv4=None, sent=0.0, recv=0.0, bytes_sent=0, bytes_
     }
 
 
-def _target(name, address, online=True, samples=10, latency=12.0, jitter=1.0, loss=0.0, enabled=True):
+def _target(name, address, online=True, samples=10, latency=12.0, jitter=1.0, loss=0.0, enabled=True,
+            consecutive_failures=None):
+    if consecutive_failures is None:
+        consecutive_failures = 0 if online else samples
     return {
         "id": hash(name) % 10000,
         "name": name,
@@ -42,6 +45,7 @@ def _target(name, address, online=True, samples=10, latency=12.0, jitter=1.0, lo
         "enabled": enabled,
         "online": online,
         "samples_in_window": samples,
+        "consecutive_failures": consecutive_failures,
         "current_latency_ms": latency if online else None,
         "latency_avg_ms": latency if online else None,
         "jitter_ms": jitter if online else None,
@@ -86,9 +90,13 @@ def test_local_interface_healthy_when_ethernet_up():
     assert check["status"] == HEALTHY
 
 
-def test_gateway_offline_requires_window():
+def test_gateway_offline_requires_three_consecutive_failures():
     short = classify_gateway([_target("Gateway padrão", "192.168.0.1", online=False, samples=2)])
     assert short is not None and short["status"] == WARNING
+    single_drop = classify_gateway(
+        [_target("Gateway padrão", "192.168.0.1", online=False, samples=30, consecutive_failures=1)]
+    )
+    assert single_drop is not None and single_drop["status"] == WARNING
     mature = classify_gateway([_target("Gateway padrão", "192.168.0.1", online=False, samples=5)])
     assert mature is not None and mature["status"] == CRITICAL
     ok = classify_gateway([_target("Gateway padrão", "192.168.0.1", online=True, latency=1.2)])
