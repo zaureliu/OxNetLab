@@ -211,7 +211,7 @@ class MonitorService:
         persist_n = 3
         try:
             persist_n = max(1, min(12, int(float(settings.get("alert_persistence_samples", "3")))))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             persist_n = 3
         recent_rows = (
             db.query(MetricSample.cpu_total, MetricSample.ram_percent, MetricSample.ram_available_mb)
