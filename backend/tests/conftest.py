@@ -35,7 +35,7 @@ def clean_database():
 
     monitor_service.last_overview = None
     yield
-    from app.database import SessionLocal, init_db
+    from app.database import init_db
 
     init_db()
     db = SessionLocal()

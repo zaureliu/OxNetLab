@@ -176,6 +176,16 @@ class TargetUpdate(BaseModel):
     address: str | None = Field(default=None, min_length=1, max_length=253)
     enabled: bool | None = None
 
+    @field_validator("name", "address")
+    @classmethod
+    def strip_value(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        if not value:
+            raise ValueError("must not be empty or whitespace")
+        return value
+
 
 class TargetOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -240,23 +250,49 @@ class DnsResultOut(BaseModel):
         return value  # type: ignore[return-value]
 
 
+def _clean_endpoint_name(value: str) -> str:
+    value = value.strip()
+    if not value:
+        raise ValueError("must not be empty or whitespace")
+    return value
+
+
+def _clean_endpoint_url(value: str) -> str:
+    value = value.strip()
+    if not value.lower().startswith(("http://", "https://")):
+        raise ValueError("URL must start with http:// or https://")
+    return value
+
+
 class HttpEndpointCreate(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     url: str = Field(min_length=9, max_length=2048)
 
+    @field_validator("name")
+    @classmethod
+    def clean_name(cls, value: str) -> str:
+        return _clean_endpoint_name(value)
+
     @field_validator("url")
     @classmethod
     def require_scheme(cls, value: str) -> str:
-        value = value.strip()
-        if not value.lower().startswith(("http://", "https://")):
-            raise ValueError("URL must start with http:// or https://")
-        return value
+        return _clean_endpoint_url(value)
 
 
 class HttpEndpointUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=120)
     url: str | None = Field(default=None, min_length=9, max_length=2048)
     enabled: bool | None = None
+
+    @field_validator("name")
+    @classmethod
+    def clean_name(cls, value: str | None) -> str | None:
+        return None if value is None else _clean_endpoint_name(value)
+
+    @field_validator("url")
+    @classmethod
+    def require_scheme(cls, value: str | None) -> str | None:
+        return None if value is None else _clean_endpoint_url(value)
 
 
 class HttpEndpointOut(BaseModel):

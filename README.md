@@ -64,7 +64,7 @@ git clone git@github.com:zaureliu/OxNetLab.git
 | Frontend | http://127.0.0.1:5173 |
 | Backend  | http://127.0.0.1:8000 |
 
-`setup_windows.bat` creates `.venv`, installs `backend/requirements.txt` and `npm install` in `frontend/`, and copies `.env.example` to `backend/.env` when missing.
+`setup_windows.bat` creates `.venv`, installs `backend/requirements-dev.txt` (runtime plus pytest, ruff and pip-audit) and `npm install` in `frontend/`, and copies `.env.example` to `backend/.env` when missing.
 
 ### Tests
 

@@ -25,13 +25,10 @@ async def check_domain(domain: str, timeout_seconds: float = 5.0) -> tuple[bool,
                 ordered.append(address)
         return ordered
 
-    start = time.perf_counter()
     try:
         ips = await asyncio.wait_for(_resolve(), timeout=timeout_seconds)
-        duration_ms = round((time.perf_counter() - start) * 1000, 2)
         return True, ips, None, "system-resolver"
     except socket.gaierror as exc:
-        duration_ms = round((time.perf_counter() - start) * 1000, 2)
         logger.debug("DNS failure for %s: %s", domain, exc)
         return False, [], f"DNS resolution failed: {exc}", "system-resolver"
     except asyncio.TimeoutError:

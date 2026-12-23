@@ -1,0 +1,5 @@
+# Development and CI only. The portable build installs requirements.txt.
+-r requirements.txt
+pytest>=9.0,<10.0
+ruff>=0.9,<1.0
+pip-audit>=2.7,<3.0
